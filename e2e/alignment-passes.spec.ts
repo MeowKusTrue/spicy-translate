@@ -102,7 +102,7 @@ test('selected passes reach the API and actual orig/bgo pass counts stay visible
   await openSettings(page);
   await expect(page.locator('#alignPasses')).toHaveValue('1');
   await page.locator('#alignPasses').selectOption('3');
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('alignModels')!).passes)).toBe(3);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('alignConfig')!).options.passes)).toBe(3);
   await closeSettings(page); await page.locator('#btnAutoAlign').click();
   await expect.poll(() => state.posts.length).toBe(1);
   expect(state.posts[0].query.get('operation')).toBe('words');

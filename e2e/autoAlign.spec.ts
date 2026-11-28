@@ -29,7 +29,7 @@ test('words-only forwards models, preserves text and ignores unsolicited backing
   await page.locator('#fileAudio').setInputFiles({name:'test.wav',mimeType:'audio/wav',buffer:original});
   await page.locator('#nav-sync').click();await page.locator('#btnEditorCommands').click();await page.locator('#btnAlignPanel').click();
   await expect(page.locator('#alignDetectBack')).toHaveCount(0);
-  await page.locator('#alignAdvanced summary').click();
+  await page.locator('#alignAdvanced > summary').click();
   await page.locator('#alignSeparator').selectOption('roformer');await page.locator('#alignAsr').selectOption('large-v3');await page.locator('#alignModel').selectOption('mms');await page.locator('#alignLocateLines').check();
   await page.locator('#alignPanel .close').click();await page.locator('#btnAutoAlign').click();
   await expect.poll(()=>query).toContain('operation=words');await expect(page.locator('#btnAutoAlign')).toBeEnabled();
@@ -68,7 +68,7 @@ test('inline model hints and hardware preset explain the choice and preserve bac
   await page.locator('#btnEditorCommands').click();
   await page.locator('#btnAlignPanel').click();
   await expect(page.locator('#alignRecommendation')).toContainText('MelBand-RoFormer + Whisper Turbo + wav2vec2');
-  await page.locator('#alignAdvanced summary').click();
+  await page.locator('#alignAdvanced > summary').click();
   await expect(page.locator('#alignMemory')).toContainText('10.0 ГБ всего, 5.0 ГБ свободно');
   await expect(page.locator('#alignDetectBack')).toHaveCount(0);
   await page.locator('#btnAlignRecommended').click();

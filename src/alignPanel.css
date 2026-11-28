@@ -1,0 +1,60 @@
+#alignPanel { padding: 16px; }
+#alignPanel > .help.apanel { width: min(1100px, calc(100vw - 32px)) !important; max-height: min(780px, 90dvh) !important; padding: 0 !important; overflow: hidden !important; display: flex; flex-direction: column; border-radius: 12px; background: var(--pop); }
+#alignPanel .align-panel-header { position: relative; height: auto; flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 20px 24px 16px; background: transparent; backdrop-filter: none; border-bottom: 1px solid var(--line); }
+#alignPanel .align-panel-header h3 { margin: 0; font-size: 21px; }
+#alignPanel .align-panel-header p { margin: 6px 0 0; color: var(--mut); font-size: 13px; }
+#alignPanel .align-panel-header > .close { position: static; flex: none; }
+#alignPanel .align-panel-body { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(270px, 1fr); gap: 24px; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 18px 24px; scrollbar-width: thin; }
+#alignPanel .align-panel-main, #alignPanel .align-panel-status { min-width: 0; }
+#alignPanel fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+#alignPanel legend { padding: 0; margin-bottom: 10px; font-size: 13px; font-weight: 600; }
+#alignPanel .align-presets { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+#alignPanel .align-presets button { padding: 11px 10px; border-radius: 6px; min-height: 92px; height: 100%; }
+#alignPanel .align-presets button b { font-size: 12px; line-height: 1.4; }
+#alignPanel .align-presets button small { font-size: 11px; line-height: 1.5; }
+#alignPanel .align-presets button[aria-pressed="true"] { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 10%, transparent); }
+#alignPanel .align-preset-note { min-height: 34px; }
+#alignPanel .align-run-options { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 14px; margin-top: 12px; }
+#alignPanel .align-run-options .fld { margin: 0; }
+#alignPanel .align-locate { align-items: flex-start; font-size: 13px; }
+#alignPanel .align-locate input { flex: none; margin-top: 3px; }
+#alignPanel select { font-size: 12px; padding: 8px; }
+#alignPanel .hint { font-size: 12px; line-height: 1.5; }
+#alignPanel details > summary { cursor: pointer; min-height: 36px; padding: 8px 0; font-size: 12px; color: var(--txt); }
+#alignPanel .align-advanced { margin-top: 12px; border-top: 1px solid var(--line); }
+#alignPanel .align-model-fields { display: grid; grid-template-columns: 1fr; gap: 10px; }
+#alignPanel .align-model-fields .fld { margin: 0; display: grid; grid-template-columns: minmax(120px, 1fr) minmax(0, 1.35fr); align-items: center; gap: 12px; font-size: 12px; }
+#alignPanel .align-backing-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+#alignPanel .align-backing-actions button { min-width: 0; white-space: normal; font-size: 12px; padding: 8px; }
+#alignPanel #alignRecommendation { border-top: 1px solid var(--line); background: transparent; border-radius: 0; padding: 12px 0 0; margin-top: 16px; }
+#alignPanel #alignRecommendation p { margin: 5px 0 9px; line-height: 1.5; }
+#alignPanel .align-panel-status { padding-left: 24px; border-left: 1px solid var(--line); }
+#alignPanel .align-panel-status h4 { margin: 0 0 12px; font-size: 13px; }
+#alignPanel .arow { grid-template-columns: 90px minmax(0, 1fr); font-size: 12px; gap: 10px; padding: 8px 0; overflow-wrap: anywhere; }
+#alignPanel .arow small { font-size: 11px; }
+#alignPanel .align-hardware { margin-top: 10px; }
+#alignPanel .align-hardware .aopts { display: grid; grid-template-columns: 1fr; gap: 6px; }
+#alignPanel .align-hardware .aopts > label { margin: 0; padding: 7px 8px; }
+#alignPanel .align-hardware .aopts b { font-size: 12px; }
+#alignPanel .align-hardware .aopts small { font-size: 11px; }
+#alignPanel .aprog { overflow-wrap: anywhere; }
+#alignPanel .alog { display: block; max-height: 55px; overflow: auto; }
+#alignPanel .align-panel-footer { flex: none; position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 24px; border-top: 1px solid var(--line); background: var(--field); }
+#alignPanel .align-panel-footer > small { max-width: 230px; color: var(--mut); font-size: 11px; }
+#alignPanel .align-panel-footer-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+#alignPanel .align-panel-footer button { font-size: 12px; padding: 8px 10px; white-space: normal; }
+@media (max-width: 760px) {
+  #alignPanel { padding: 10px; }
+  #alignPanel > .help.apanel { width: calc(100vw - 20px) !important; max-height: 92dvh !important; }
+  #alignPanel .align-panel-header { padding: 14px 16px; }
+  #alignPanel .align-panel-body { grid-template-columns: 1fr; padding: 14px 16px; gap: 20px; }
+  #alignPanel .align-panel-status { padding: 16px 0 0; border-left: 0; border-top: 1px solid var(--line); }
+  #alignPanel .align-panel-footer { padding: 12px 16px; flex-direction: column; align-items: stretch; gap: 8px; }
+  #alignPanel .align-panel-footer > small { max-width: none; }
+  #alignPanel .align-panel-footer-actions { justify-content: flex-end; gap: 6px; }
+}
+@media (max-width: 420px) {
+  #alignPanel .align-presets { grid-template-columns: 1fr; }
+  #alignPanel .align-presets button { min-height: 0; }
+  #alignPanel .align-run-options, #alignPanel .align-backing-actions, #alignPanel .align-model-fields .fld { grid-template-columns: 1fr; }
+}
