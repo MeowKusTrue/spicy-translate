@@ -14,8 +14,10 @@ import { spawn } from 'node:child_process';
 import { directorySize } from './directorySize.ts';
 import { dataDirectory } from './paths.ts';
 import { alignmentFailure } from './alignFailure.ts';
+import { alignmentPassProgress, alignmentRunIdentity, emptyAlignmentPass } from './alignProtocol.ts';
 import * as C from '../src/core/index.ts';
 import type { Layer, Mode, Project } from '../src/core/index.ts';
+import { exportFilename } from '../src/core/exportFilename.ts';
 
 // desktop app (single exe): the bundle runs as CommonJS, paths come from SPICY_ROOT / SPICY_HTML / SPICY_DIR
 const root = process.env.SPICY_ROOT || path.resolve(path.dirname(typeof __filename === 'string' ? __filename : fileURLToPath(import.meta.url)), '..');
@@ -156,7 +158,7 @@ async function setupAlign(want?: Backend) {
   step('готово', 100); SETUP.done = true;
 }
 /** bump when the editor needs new server endpoints (3: auto-timing install / GPU / open folder) */
-const API = 25; // 25: generated-only vocal downloads after explicit separation · 24: Kim Vocal 2 separator · 23: review-only acoustic recovery candidates · 22: explicit empty-track transcription from cached vocal · 21: independent separation/words and durable keyed audio · 20: ASR location of known lyric lines · 15: original project/export mode · 14: moved data paths and GPU memory · 13: selectable ASR / aligner and backing candidates · 4: /api/yield, --auto-exit, /api/bye · 5: /api/genius · 6: /api/genius/writers · 7: + album · 8: auto-timing transcribe / cancel / stage progress · 9: shared Python, no worktree prototypes · 10: install pins torch, Python found without LOCALAPPDATA · 11: installs noted for each other (python-path.txt) · 12: /api/spell
+const API = 26; // 26: optional bounded multi-pass alignment and pass progress · 25: generated-only vocal downloads after explicit separation · 24: Kim Vocal 2 separator · 23: review-only acoustic recovery candidates · 22: explicit empty-track transcription from cached vocal · 21: independent separation/words and durable keyed audio · 20: ASR location of known lyric lines · 15: original project/export mode · 14: moved data paths and GPU memory · 13: selectable ASR / aligner and backing candidates · 4: /api/yield, --auto-exit, /api/bye · 5: /api/genius · 6: /api/genius/writers · 7: + album · 8: auto-timing transcribe / cancel / stage progress · 9: shared Python, no worktree prototypes · 10: install pins torch, Python found without LOCALAPPDATA · 11: installs noted for each other (python-path.txt) · 12: /api/spell
 /* ---------- Genius (lyrics makers take the text from there). No CORS for pages, so the server fetches them. ---------- */
 const GH = { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36', 'accept-language': 'en-US,en;q=0.9' };
 type GeniusHit = { id: number; title: string; artist: string; url: string; art: string };
@@ -200,6 +202,7 @@ async function geniusWriters(id: string): Promise<{ writers: string[]; album: st
   return { writers: (s?.writer_artists || []).map(a => a.name), album: s?.album?.name || '' };
 }
 const AL = { running: false, stage: '', done: 0, total: 0, error: '', out: '', vocals: '', audio: '', device: '', log: [] as string[],
+  ...emptyAlignmentPass(),
   audioKey: '', runId: '', operation: '', sep: 'htdemucs', busy: false,
   plan: [] as string[], sub: '', subDone: 0, subTotal: 0, bytes: false, t0: 0, child: null as ReturnType<typeof spawn> | null, cancel: false };
 const alDir = () => { const d = path.join(DATA, 'align'); fs.mkdirSync(d, { recursive: true }); return d; };
@@ -285,7 +288,11 @@ async function alignRoute(req: http.IncomingMessage, res: http.ServerResponse, u
   if (u.pathname === '/api/align' && req.method === 'POST') {
     if (AL.running || AL.busy) return json(res, { error: 'уже идёт' }, 409);
     const operation = u.searchParams.get('operation') || 'align';
-    if (!['align', 'words', 'separate', 'transcribe'].includes(operation)) return json(res, { error: 'неверная operation' }, 400);
+    if (!['align', 'words', 'separate', 'transcribe', 'backing'].includes(operation)) return json(res, { error: 'неверная operation' }, 400);
+    const rawPasses = u.searchParams.get('passes') || '1';
+    if (!['1','2','3'].includes(rawPasses)) return json(res, { error: 'passes: допустимы только 1, 2 или 3' }, 400);
+    const passes = Number(rawPasses);
+    if (u.searchParams.has('layers') && !['both','orig','bgo'].includes(u.searchParams.get('layers')!)) return json(res, { error: 'layers: допустимы только both, orig или bgo' }, 400);
     if (u.searchParams.has('audioKey') && u.searchParams.get('audioKey') !== AL.audioKey) return json(res, { error: 'исходное аудио изменилось' }, 409);
     const env = alignEnv();
     if (!env) return json(res, { error: 'авто-тайминг не установлен — нажми «Установить авто-тайминг» (или поставь по experiments/auto-align/README.md, SPICY_ALIGN_DIR / SPICY_ALIGN_PY)' }, 501);
@@ -294,7 +301,9 @@ async function alignRoute(req: http.IncomingMessage, res: http.ServerResponse, u
     if ((operation === 'words' || operation === 'transcribe') && !vocal.file) return json(res, { error: 'сначала выдели или импортируй вокал' }, 409);
     if (operation === 'transcribe' && u.searchParams.get('detectBack') === '1') return json(res, { error: 'transcribe распознаёт только основной текст, без новых бэков' }, 400);
     if (operation === 'words' && (u.searchParams.get('detectBack') === '1' || u.searchParams.get('transcribe') === '1')) return json(res, { error: 'words обрабатывает только существующий текст, без новых слов и бэков' }, 400);
-    const dir = path.join(cacheDir(AL.audioKey), sep); fs.mkdirSync(dir, { recursive: true });
+    if (operation === 'backing' && u.searchParams.get('transcribe') === '1') return json(res, { error: 'backing возвращает только кандидаты бэков, без изменения основного текста' }, 400);
+    const stemDir = path.join(cacheDir(AL.audioKey), sep);
+    const dir = path.join(stemDir, alignmentRunIdentity(operation,passes)); fs.mkdirSync(dir, { recursive: true });
     const inp = path.join(dir, 'in.spicy.json'), out = path.join(dir, 'out.spicy.json');
     AL.busy = true;
     try {
@@ -302,17 +311,23 @@ async function alignRoute(req: http.IncomingMessage, res: http.ServerResponse, u
       try {
         const project = JSON.parse(String(body)); if (!Array.isArray(project.lines)) throw new Error();
         if (operation === 'words' && !project.lines.length) return json(res, { error: 'сначала добавь существующий текст' }, 400);
+        if (operation === 'backing' && !project.lines.some((line: C.Line) => line.text?.trim() || line.bg?.text?.trim())) return json(res, { error: 'сначала добавь существующий текст для поиска бэков' }, 400);
         if (operation === 'transcribe' && project.lines.length) return json(res, { error: 'transcribe доступен только для проекта без текста; существующие строки не заменяются' }, 409);
       } catch { return json(res, { error: 'нужен проект с lines[]' }, 400); }
       fs.writeFileSync(inp, body);
     } finally { AL.busy = false; }
     try { fs.unlinkSync(out); } catch {}
-    Object.assign(AL, { running: true, runId: randomUUID(), operation, sep, stage: 'start', done: 0, total: 0, error: '', out: '', vocals: vocal.file, device: '', log: [], plan: [], sub: '', subDone: 0, subTotal: 0, bytes: false, t0: Date.now(), cancel: false });
+    Object.assign(AL, { running: true, runId: randomUUID(), operation, sep, stage: 'start', done: 0, total: 0, error: '', out: '', vocals: vocal.file, device: '', log: [], plan: [], sub: '', subDone: 0, subTotal: 0, bytes: false, t0: Date.now(), cancel: false, ...emptyAlignmentPass() });
     const opt = C.alignArgs(u.searchParams);
     if (operation === 'separate') opt.push('--separate-only');
     if (operation === 'transcribe' && !opt.includes('--transcribe')) opt.push('--transcribe');
+    if (operation === 'backing') {
+      if (!opt.includes('--detect-back')) opt.push('--detect-back');
+      opt.push('--detect-only');
+    }
+    opt.push('--stems-dir', path.join(stemDir,'out.spicy.stems'));
     // Legacy detect-back may need karaoke stems; words/transcribe and imported audio never re-separate.
-    if (vocal.file && (operation !== 'align' || vocal.source === 'imported')) opt.push('--vocal-file', vocal.file);
+    if (vocal.file && operation !== 'backing' && (operation !== 'align' || vocal.source === 'imported')) opt.push('--vocal-file', vocal.file);
     const diagnostic = path.join(alDir(), 'last-run.log');
     fs.writeFileSync(diagnostic, `run=${AL.runId} operation=${operation}\n`); let logBytes = 0;
     const p = spawn(env.py, [path.join(env.dir, 'align.py'), AL.audio, inp, '-o', out, '--json-progress', ...opt], { cwd: env.dir, windowsHide: true, env: { ...process.env, PYTHONFAULTHANDLER: '1', PYTHONIOENCODING: 'utf-8', PATH: path.dirname(env.py) + path.delimiter + (process.env.PATH || '') } });
@@ -323,6 +338,8 @@ async function alignRoute(req: http.IncomingMessage, res: http.ServerResponse, u
         const line = buf.slice(0, k).trim(); buf = buf.slice(k + 1); if (!line.startsWith('{')) continue;
         try {
           const m = JSON.parse(line); if (m.error) AL.error = m.error; if (m.device) AL.device = m.device; if (Array.isArray(m.plan)) AL.plan = m.plan;
+          if (m.stage && m.stage !== AL.stage) Object.assign(AL,emptyAlignmentPass());
+          const passProgress = alignmentPassProgress(m); if (passProgress) Object.assign(AL,passProgress);
           if (m.sub !== undefined) Object.assign(AL, { stage: m.stage || AL.stage, sub: String(m.sub), subDone: +m.sub_done || 0, subTotal: +m.sub_total || 0, bytes: !!m.bytes });
           else if (m.stage) Object.assign(AL, { stage: m.stage, done: m.done || 0, total: m.total || 0, sub: '', subDone: 0, subTotal: 0 });
           if (m.done === true) Object.assign(AL, { out: m.out || out, vocals: m.vocals || '' });
@@ -377,7 +394,7 @@ async function alignRoute(req: http.IncomingMessage, res: http.ServerResponse, u
   if (u.pathname === '/api/align' && req.method === 'GET') {
     const env = alignEnv(), result = !AL.running && AL.out && fs.existsSync(AL.out) ? JSON.parse(fs.readFileSync(AL.out, 'utf8')) : null;
     const vocal = cachedVocal(AL.audioKey, u.searchParams.has('sep') ? separator(u) : AL.sep, AL.operation === 'separate');
-    return json(res, { audioKey: AL.audioKey, runId: AL.runId, operation: AL.operation, vocalSource: vocal.source, available: !!env, canSetup: process.platform === 'win32' && !!(process.env.SPICY_ALIGN_DIR || fs.existsSync(path.join(root, 'experiments', 'auto-align'))), running: AL.running, stage: AL.stage, done: AL.done, total: AL.total, device: AL.device, error: AL.error, plan: AL.plan, sub: AL.sub, subDone: AL.subDone, subTotal: AL.subTotal, bytes: AL.bytes, elapsed: AL.running ? Date.now() - AL.t0 : 0, hasAudio: !!AL.audio, vocals: !!vocal.file, result });
+    return json(res, { audioKey: AL.audioKey, runId: AL.runId, operation: AL.operation, vocalSource: vocal.source, available: !!env, canSetup: process.platform === 'win32' && !!(process.env.SPICY_ALIGN_DIR || fs.existsSync(path.join(root, 'experiments', 'auto-align'))), running: AL.running, stage: AL.stage, done: AL.done, total: AL.total, device: AL.device, error: AL.error, plan: AL.plan, sub: AL.sub, subDone: AL.subDone, subTotal: AL.subTotal, bytes: AL.bytes, ...emptyAlignmentPass(), ...alignmentPassProgress(AL), elapsed: AL.running ? Date.now() - AL.t0 : 0, hasAudio: !!AL.audio, vocals: !!vocal.file, result });
   }
   if (u.pathname === '/api/align/vocals' && req.method === 'GET') { // the separated voice, for a clearer waveform
     const key = u.searchParams.get('audioKey') || AL.audioKey;
@@ -545,7 +562,7 @@ const tools: Record<string, Tool> = {
   qa_check: {
     description: 'Проверка перед экспортом по правилам Spicy Lyrics: пустые строки, нет перевода, неразмеченные/авто-слова, слишком короткие/долгие, перекрытия.',
     schema: { type: 'object', properties: { mode: { type: 'string', enum: ['original', 'translation', 'bilingual'] } } },
-    async run({ mode }: { mode?: Mode }) { const p = await need(); const r = C.qaCheck(p.lines, mode || p.meta.mode || 'translation'); return { errors: r.filter(x => x.sev === 'err').length, warnings: r.filter(x => x.sev === 'warn').length, items: r.slice(0, 100).map(x => ({ line: x.i, ...x })) }; }
+    async run({ mode }: { mode?: Mode }) { const p = await need(); const r = C.lintExport({ lines: p.lines, mode: mode || p.meta.mode || 'translation', lang: p.meta.lang, meta: p.meta.md }); return { errors: r.filter(x => x.sev === 'err').length, warnings: r.filter(x => x.sev === 'warn').length, items: r.slice(0, 100).map(x => ({ line: x.i, ...x })) }; }
   },
   export_ttml: {
     description: 'Собрать TTML для Spicy Lyrics. Сохраняет файл в папку exports/ рядом с сервером и возвращает путь (и текст, если include_text).',
@@ -553,12 +570,12 @@ const tools: Record<string, Tool> = {
     async run({ mode, wordSpread = true, offset_ms = 0, songwriters = [], include_text }: { mode?: Mode; wordSpread?: boolean; offset_ms?: number; songwriters?: string[]; include_text?: boolean }) {
       const p = await need();
       const fitted = C.planFitAll(p.lines, mode || p.meta.mode || 'translation');
-      const exportLines = fitted.lines.slice().sort((a, b) => a.t - b.t);
+      const exportLines = fitted.lines;
       if (fitted.changed || exportLines.some((l, i) => l !== p.lines[i])) await putProject({ ...p, lines: exportLines }, 'mcp');
       p.lines = exportLines;
       const ttml = C.buildTTML({ lines: p.lines, mode: mode || p.meta.mode || 'translation', wordSpread, lang: p.meta.lang || 'ru', offset: offset_ms, songwriters, meta: p.meta.md });
       const out = path.join(DATA, 'exports'); fs.mkdirSync(out, { recursive: true });
-      const f = path.join(out, `${(p.meta.artist + ' - ' + p.meta.title).replace(/[\\/:*?"<>|]/g, '').trim() || 'lyrics'} (${p.meta.lang || 'ru'}).ttml`);
+      const f = path.join(out, exportFilename(p.meta, 'ttml'));
       fs.writeFileSync(f, ttml); return { path: f, ...(include_text ? { ttml } : {}) };
     }
   }
@@ -575,7 +592,7 @@ if (!process.argv.includes('--http')) {
     const { id, method, params } = msg;
     if (id === undefined) return; // notification
     try {
-      if (method === 'initialize') return send({ id, result: { protocolVersion: params?.protocolVersion || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'spicy-translate', version: '1.8.11' } } });
+      if (method === 'initialize') return send({ id, result: { protocolVersion: params?.protocolVersion || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'spicy-translate', version: '1.9.0' } } });
       if (method === 'ping') return send({ id, result: {} });
       if (method === 'tools/list') return send({ id, result: { tools: Object.entries(tools).map(([name, t]) => ({ name, description: t.description, inputSchema: t.schema })) } });
       if (method === 'tools/call') {

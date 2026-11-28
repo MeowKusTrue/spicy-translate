@@ -81,7 +81,8 @@ test('inline model hints and hardware preset explain the choice and preserve bac
   await expect(page.locator('#alignSepHint')).toContainText('около 64 МБ');
   await page.locator('#alignAsr').selectOption('large-v3');
   await expect(page.locator('#alignAsrHint')).toContainText('при нехватке памяти верни Turbo');
-  await expect(page.locator('#alignAsrHint')).toContainText('только если включено «Сначала найти строки по аудио»');
+  await expect(page.locator('#alignAsrHint')).toContainText('если включён поиск строк или дополнительные проверки');
+  await expect(page.locator('#alignAsrHint')).toContainText('отдельным поиском новых бэков');
   await page.locator('.align-hardware summary').click();
   await page.getByRole('radio', { name: 'Только процессор', exact: false }).check();
   await expect(page.locator('#alignRecommendation')).toContainText('HTDemucs + Whisper Turbo');

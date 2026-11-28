@@ -130,8 +130,13 @@ function TimelineSelection() {
 export function EditorToolbar() {
   const ref = useRef<HTMLDivElement>(null);
   const [simple, setSimple] = useState(() => ls.get('simpleEditor', '0') === '1');
+  const [view, setView] = useState(() => ls.get('graphiteView', 'text') === 'preview' ? 'preview' : 'text');
   const studio = workspaceLayout() === 'studio', tools = commandsShown(), minimal = studio ? !tools : simple;
   useEffect(() => { document.documentElement.dataset.editorTools = tools ? 'open' : 'closed'; }, [tools]);
+  useEffect(() => {
+    document.documentElement.dataset.graphiteView = view;
+    requestAnimationFrame(drawWave);
+  }, [view]);
   useEffect(() => {
     if (!studio || !tools) return;
     const outside = (event: PointerEvent) => { if (event.target instanceof Node && !ref.current?.contains(event.target)) toggleCommands(); };
@@ -144,6 +149,10 @@ export function EditorToolbar() {
   const progress = layerProgress(S.lines, S.layer), inspect = inspectorOpen(), width = () => document.getElementById('wave')?.clientWidth || 800;
   return <div id="editorToolbar" className="editor-toolbar" ref={ref} hidden={S.page !== 'sync'}>
     <div className="editor-quickbar">
+      {studio && <div className="graphite-view-picker" role="group" aria-label="Рабочее полотно">
+        <button className="sm" id="btnGraphiteText" aria-pressed={view === 'text'} onClick={() => { setView('text'); ls.set('graphiteView', 'text'); window.dispatchEvent(new Event('graphite-view-change')); }}>Текст</button>
+        <button className="sm" id="btnGraphitePreview" aria-pressed={view === 'preview'} onClick={() => { setView('preview'); ls.set('graphiteView', 'preview'); window.dispatchEvent(new Event('graphite-view-change')); }}>Просмотр</button>
+      </div>}
       <button id="btnSimpleEditor" className="sm" aria-pressed={simple} onClick={changeLayout}>{simple ? 'Все инструменты' : 'Упростить вид'}</button>
       <button hidden={minimal} id="btnFitEveryLine" className="sm" disabled={!!S.editDraft && S.editDraft.owner !== 'preview'} onClick={() => fitLines()}>Подогнать все строки</button>
       <button id="btnQuickSyllables" className="sm" disabled={!!S.editDraft && S.editDraft.owner !== 'preview'} onClick={openSyllableReview}>По слогам</button>
@@ -171,7 +180,7 @@ export function EditorToolbar() {
       <button className="sm" id="btnSeparateVoice" disabled={!S.hasAudio || !!S.align || !!S.setup} title="Только выделить и сохранить вокал. Текст и тайминги не меняются." onClick={() => autoAlign('separate')}>Выделить голос</button>
       <button className={'sm' + (S.align || S.setup ? ' busy' : '')} id="btnAutoAlign" disabled={!!S.align || !!S.setup} title="Расставить существующие слова по сохранённому вокалу. Счётчик показывает число выбранных строк, включая все слова оригинала и бэка в них." onClick={() => autoAlign('words')}>{S.setup ? '⬇ ' + setupLabel() : S.align ? '⏳ ' + alignLabel() : selectedAlignLines() ? `Расставить слова · строк: ${selectedAlignLines()!.length}` : 'Расставить слова'}</button>
       <label className="btn sm" title="Загрузить вокал из RX или другого редактора: от начала трека, без обрезки и изменения скорости.">Загрузить вокал<input id="fileVocalsSync" type="file" accept="audio/*" hidden disabled={!S.hasAudio || !!S.align || !!S.setup} onChange={e => { const file = e.target.files?.[0]; if (file) importVocals(file); e.target.value = ''; }} /></label>
-      <button className="sm ic" id="btnAlignPanel" title="Авто-тайминг: видеокарта, установка, удаление" onClick={openAlignPanel}>⋯</button>
+      <button className="sm" id="btnAlignPanel" title="Авто-тайминг: видеокарта, установка, удаление" onClick={openAlignPanel}>Модели и настройки</button>
       {W.peaks && <span className="tseg" title="Волна или спектрограмма: согласные и ноты видно лучше, магнит липнет к их атакам"><button className={S.waveView === 'wave' ? 'on' : ''} id="viewWave" onClick={() => setWaveView('wave')}>волна</button><button className={S.waveView === 'spec' ? 'on' : ''} id="viewSpec" disabled={!waveSpec()} title={waveSpec() ? '' : 'считаю спектрограмму…'} onClick={() => setWaveView('spec')}>{waveSpec() ? 'спектр' : 'спектр…'}</button></span>}
       {W.vpeaks && <span className="tseg" title="Показать волну микса или голоса (не меняет звук)">Показать: <button className={S.waveVoice ? '' : 'on'} onClick={() => { S.waveVoice = false; emit(); drawWave(); }}>микс</button><button className={S.waveVoice ? 'on' : ''} onClick={() => { S.waveVoice = true; emit(); drawWave(); }}>голос</button></span>}
       <span className="hint-line" id="guideTxt"><Guide /></span>
@@ -185,7 +194,7 @@ export function EditorToolbar() {
           <label className="opt"><span>Реакция, мс<small>вычитается из момента нажатия</small></span><input type="number" id="lat" defaultValue={S.lat} step="10" min="0" max="500" onChange={e => { S.lat = +e.target.value || 0; ls.set('lat', e.target.value); }} /></label>
           <label className="opt"><span>Магнит <kbd>N</kbd><small>края прилипают при перетаскивании</small></span><input type="checkbox" id="snapChk" checked={S.snap} onChange={e => setSnap(e.target.checked)} /></label>
           <label className="opt"><span>…и к атакам звука<small>начала нот на волне (метки внизу волны)</small></span><input type="checkbox" id="onsetChk" checked={S.onsetSnap} onChange={e => { S.onsetSnap = e.target.checked; ls.set('onsetSnap', S.onsetSnap ? '1' : '0'); emit(); }} /></label>
-          <label className="opt"><span>Запоминать слоги<small>разбил слово раз — разбивается во всей песне и следующих треках{Object.keys(SYL).length ? ` · запомнено: ${Object.keys(SYL).length}` : ''}</small></span><input type="checkbox" id="sylMemChk" checked={S.sylMem} onChange={e => setSylMem(e.target.checked)} /></label>
+          <label className="opt"><span>Запоминать слоги<small>сохранять варианты разбиения; применение к другим строкам — только по команде{Object.keys(SYL).length ? ` · запомнено: ${Object.keys(SYL).length}` : ''}</small></span><input type="checkbox" id="sylMemChk" checked={S.sylMem} onChange={e => setSylMem(e.target.checked)} /></label>
           {Object.keys(SYL).length > 0 && <button className="sm" id="btnSylForget" title={Object.keys(SYL).slice(0, 30).join(', ')} onClick={async () => await confirm(`Забыть все запомненные разбиения (${Object.keys(SYL).length} слов)? Уже разбитые слова останутся как есть.`) && forgetAll()}>Забыть слоги ({Object.keys(SYL).length})</button>}
           <label className="opt"><span>Строки сами по словам<small>начало и конец строки следуют за её размеченными словами</small></span><input type="checkbox" id="autoFitChk" checked={S.autoFit} onChange={e => setAutoFit(e.target.checked)} /></label>
           <div className="opt"><span>Запас строки, мс<small>до первого / после последнего слова; минус — короче слов</small></span><span className="row"><input type="number" id="padA" step="50" value={S.fitPad.a} onChange={e => setFitPad('a', +e.target.value || 0)} style={{ width: 70 }} /><input type="number" id="padB" step="50" value={S.fitPad.b} onChange={e => setFitPad('b', +e.target.value || 0)} style={{ width: 70 }} /></span></div>

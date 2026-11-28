@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test';
 import os from 'node:os';
 import path from 'node:path';
 
-const PORT = 18788;
+const PORT = Number(process.env.SPICY_E2E_PORT) || 18788;
 export default defineConfig({
   testDir: 'e2e',
   workers: 1, // tests mutate one sandbox server project; keep their saves isolated in time

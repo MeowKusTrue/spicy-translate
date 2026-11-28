@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import { previewWords, backingPreview } from '../src/core/previewTiming.ts';
+import type { Line } from '../src/core/types.ts';
+
+describe('preview uses supplied timing, never a fabricated word spread', () => {
+  it('keeps stored unreviewed timings in a partial layer and leaves only unmarked units static', () => {
+    expect(previewWords('one two three', [{ a: 3, b: 3.4 }, { a: null, b: null }, { a: 4, b: 5, g: 1 }], 1, 10))
+      .toEqual([{ word: 'one', sp: true, a: 3, b: 3.4, real: true }, { word: 'two', sp: true, a: 1, b: 10, real: false }, { word: 'three', sp: true, a: 4, b: 5, real: true }]);
+  });
+  it('previews stored model spans with or without confidence, preserving their exact times and review flags', () => {
+    const sync = [{ a: 3.125, b: 3.75, g: 1 as const, c: .91 }, { a: 4.2, b: 5.875, g: 1 as const }], before = structuredClone(sync);
+    expect(previewWords('one two', sync, 0, 20).map(w => [w.a, w.b, w.real]))
+      .toEqual([[3.125, 3.75, true], [4.2, 5.875, true]]);
+    expect(sync).toEqual(before);
+    expect(previewWords('missing', [{ a: null, b: 5, g: 1 }], 0, 20)[0].real).toBe(false);
+    expect(previewWords('invalid', [{ a: 5, b: 4, g: 1, c: .99 }], 0, 20)[0].real).toBe(false);
+  });
+  it('rejects invalid, reversed and stale timing arrays', () => {
+    for (const sync of [[{ a: NaN, b: 4 }], [{ a: 4, b: Infinity }], [{ a: 4, b: 3 }], [{ a: 4, b: 4 }], [{ a: 1, b: 2 }, { a: 2, b: 3 }]])
+      expect(previewWords('echo', sync, 0, 10)[0]).toEqual({ word: 'echo', sp: true, a: 0, b: 10, real: false });
+  });
+});
+
+describe('backing has its own clock', () => {
+  const line: Line = { t: 0, end: 20, text: 'lead', tr: '', bg: { text: 'э|хо', tr: 'an echo' }, sync: { bgo: [{ a: 8, b: 8.2 }, { a: 8.2, b: 8.7 }] } };
+  it('uses backing edges rather than the lead span without changing the input', () => {
+    const before = structuredClone(line), bg = backingPreview(line, 'original')!;
+    expect([bg.a, bg.b]).toEqual([8, 8.7]);
+    expect(bg.words.map(w => [w.a, w.b, w.real])).toEqual([[8, 8.2, true], [8.2, 8.7, true]]);
+    expect(line).toEqual(before);
+  });
+  it('uses the original backing envelope for an untimed translation without inventing word timing', () => {
+    const bg = backingPreview(line, 'translation')!;
+    expect([bg.a, bg.b]).toEqual([8, 8.7]);
+    expect(bg.words.map(w => [w.a, w.b, w.real])).toEqual([[8, 8.7, false], [8, 8.7, false]]);
+  });
+  it('prefers translated backing timing, including overlaps and out-of-order units', () => {
+    const bg = backingPreview({ ...line, sync: { ...line.sync, bg: [{ a: 9, b: 9.4 }, { a: 7, b: 9.2 }] } }, 'translation')!;
+    expect([bg.a, bg.b]).toEqual([7, 9.4]);
+    expect(bg.words.map(w => [w.a, w.b])).toEqual([[9, 9.4], [7, 9.2]]);
+  });
+  it('does not drop a known backing timestamp because another word is missing', () => {
+    const bg = backingPreview({ ...line, sync: { bgo: [{ a: 8, b: 8.2 }, { a: null, b: null }] } }, 'original')!;
+    expect([bg.a, bg.b]).toEqual([8, 8.2]);
+    expect(bg.words.map(w => w.real)).toEqual([true, false]);
+  });
+  it('uses unreviewed backing spans for its own envelope regardless of confidence metadata', () => {
+    const unreviewed: Line = { ...line, sync: { bgo: [{ a: 8, b: 8.2, g: 1, c: .9 }, { a: 8.2, b: 8.7, g: 1 }] } }, before = structuredClone(unreviewed);
+    const bg = backingPreview(unreviewed, 'original')!;
+    expect([bg.a, bg.b]).toEqual([8, 8.7]);
+    expect(bg.words.map(w => [w.a, w.b, w.real])).toEqual([[8, 8.2, true], [8.2, 8.7, true]]);
+    expect(unreviewed).toEqual(before);
+  });
+});

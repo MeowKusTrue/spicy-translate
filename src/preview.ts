@@ -1,13 +1,16 @@
 // Live preview that moves like Spicy Lyrics, so a maker sees what listeners will see.
 // Reimplemented from how Spicy behaves (its code is AGPL; nothing is copied):
-// - word scale, lift and glow follow media progress directly, without a second delayed animation clock;
+// - Spring renderer scale, lift and glow targets follow media progress;
 //   the fill is a soft gradient sweeping left to right;
 // - a syllable that lasts ≥ 1 s is drawn letter by letter: the letters share its full timed duration
-//   and the one being sung follows a gentle pulse that returns to rest at its boundary;
+//   and the one being sung follows the Spring renderer's emphasis targets;
 // - a gap of ≥ 3 s between lines shows three breathing dots;
 // - lines not being sung are dimmed and blurred by their distance from the current one.
 // Built imperatively into #lyrIn (React owns only the container): per-frame painting must not go through React.
-import { karaokeMotion, getWords, liveLines, plainW, syncComplete, units, type Layer, type Line, type TimedWord } from './core/index.ts';
+import { karaokeMotion, liveLines, plainW, type Line, type TimedWord } from './core/index.ts';
+import { motionCurve as curve, karaokeFill, KaraokeSpring as Spring } from './core/karaokeMotion.ts';
+import { backingPreview, previewWords } from './core/previewTiming.ts';
+import { currentPreviewLine, previewGaps } from './core/live.ts';
 import { S, displayLine, layerText, mainLayerFor } from './state.ts';
 import { seekTo } from './audio.ts';
 import { PREVIEW_EDIT, editPreview } from './previewEdit.ts';
@@ -16,32 +19,6 @@ export const PV = { lastAct: -2 };
 const inner = () => document.getElementById('lyrIn');
 
 /* ---------- motion primitives ---------- */
-/** natural cubic spline through the points (x ascending) */
-function curve(pts: [number, number][]) {
-  const n = pts.length, x = pts.map(p => p[0]), y = pts.map(p => p[1]), m = new Array(n).fill(0);
-  const h = x.slice(1).map((v, i) => v - x[i]), c = new Array(n).fill(0), d = new Array(n).fill(0);
-  for (let i = 1; i < n - 1; i++) { // tridiagonal solve for the second derivatives
-    const a = h[i - 1], b = 2 * (h[i - 1] + h[i]) - a * c[i - 1], r = 6 * ((y[i + 1] - y[i]) / h[i] - (y[i] - y[i - 1]) / h[i - 1]) - a * d[i - 1];
-    c[i] = h[i] / b; d[i] = r / b;
-  }
-  for (let i = n - 2; i > 0; i--) m[i] = d[i] - c[i] * m[i + 1];
-  return (t: number) => {
-    let i = 0; while (i < n - 2 && t > x[i + 1]) i++;
-    const a = x[i + 1] - t, b = t - x[i], w = h[i];
-    return (m[i] * a * a * a + m[i + 1] * b * b * b) / (6 * w) + (y[i] / w - m[i] * w / 6) * a + (y[i + 1] / w - m[i + 1] * w / 6) * b;
-  };
-}
-/** damped spring (frequency in Hz, damping ratio < 1), solved exactly per step, so any frame time is stable */
-class Spring {
-  v = 0; g: number; p: number; f: number; d: number;
-  constructor(p: number, f: number, d: number) { this.p = this.g = p; this.f = f; this.d = d; }
-  step(dt: number) {
-    const w = this.f * 2 * Math.PI, z = this.d, wd = w * Math.sqrt(1 - z * z), o = this.p - this.g, e = Math.exp(-z * w * dt), cs = Math.cos(wd * dt), sn = Math.sin(wd * dt);
-    this.p = this.g + e * (o * cs + (this.v + z * w * o) / wd * sn);
-    this.v = e * (this.v * cs - (w * w * o + z * w * this.v) / wd * sn);
-    return this.p;
-  }
-}
 const C = {
   dScale: curve([[0, 0.75], [0.7, 1.05], [1, 1]]),
   dLift: curve([[0, 0], [0.9, -0.12], [1, 0]]),
@@ -52,25 +29,20 @@ const LETTER_MIN = 1, GAP_DOTS = 3, DOT_PAD = 0.55, DOT_HIDE = 0.5, BLUR = 1.25;
 
 type Springs = { s: Spring; y: Spring; g: Spring; o?: Spring };
 const dotSprings = (): Springs => ({ s: new Spring(0.75, 0.7, 0.6), y: new Spring(0, 1.25, 0.4), g: new Spring(0, 1, 0.5), o: new Spring(0.35, 1, 0.5) });
+const wordSprings = (): Springs => ({ s: new Spring(.95, .88, .64), y: new Spring(.01, 1.45, .4), g: new Spring(0, 1.18, .56) });
 interface Part { el: HTMLElement; a: number; b: number; sp?: Springs; c: Record<string, number> }
-interface Word extends Part { letters?: Part[]; dot?: boolean }
-interface PLine { ref?: Line; el: HTMLElement; a: number; b: number; words: Word[]; i: number; dots?: boolean; st?: string }
+interface Word extends Part { letters?: Part[]; dot?: boolean; real?: boolean }
+interface PLine { ref?: Line; el: HTMLElement; a: number; b: number; words: Word[]; i: number; dots?: boolean; st?: string; backing?: { el: HTMLElement; a: number; b: number } }
 
 /** words of the main line + the small line under it (translation in bilingual mode, background vocals otherwise) */
 function lineWords(i: number) {
   const l = displayLine(i, S.layer), ml = mainLayerFor(i);
-  const wm = getWords(layerText(l, ml), l.sync && l.sync[ml], l.t, l.end);
+  const wm = previewWords(layerText(l, ml), l.sync && l.sync[ml], l.t, l.end);
   let wb: TimedWord[] | null = null;
-  if (S.meta.mode === 'bilingual') { if (l.tr && l.tr.trim()) wb = getWords(l.tr.trim(), l.sync && l.sync.tr, l.t, l.end); }
-  else if (l.bg) {
-    const bl: Layer = S.meta.mode !== 'original' && l.bg.tr && l.bg.tr.trim() ? 'bg' : 'bgo', txt = layerText(l, bl).trim();
-    if (txt) {
-      const so = l.sync && l.sync.bgo, n = units(l.bg.text).length;
-      const [b0, b1] = syncComplete(so, n) ? [so[0].a, so[n - 1].b] : [l.t, l.end];
-      wb = getWords(txt, l.sync && l.sync[bl], b0, b1);
-    }
-  }
-  return { wm, wb };
+  const backing = S.meta.mode !== 'bilingual' ? backingPreview(l, S.meta.mode) : null;
+  if (S.meta.mode === 'bilingual') { if (l.tr && l.tr.trim()) wb = previewWords(l.tr.trim(), l.sync && l.sync.tr, l.t, l.end); }
+  else wb = backing?.words || null;
+  return { wm, wb, backing };
 }
 
 /* ---------- building ---------- */
@@ -84,10 +56,12 @@ function mkWords(host: HTMLElement, arr: TimedWord[], out: Word[]) {
   arr.forEach(w => {
     const txt = plainW(w.word), chars = [...txt], d = w.b - w.a;
     let wd: Word;
-    if (d >= LETTER_MIN && chars.length) { // long syllable: letter by letter
+    if (w.real && d >= LETTER_MIN && chars.length) { // only supplied long syllables: letter by letter
       const el = span('w lg'), b = w.b, step = (b - w.a) / chars.length;
       wd = { el, a: w.a, b, c: {}, letters: chars.map((ch, k) => { const le = span('lt' + (ch.trim() ? '' : ' sp'), ch); el.appendChild(le); return { el: le, a: w.a + k * step, b: w.a + (k + 1) * step, c: {} }; }) };
     } else wd = { el: span('w', txt), a: w.a, b: w.b, c: {} };
+    wd.real = w.real;
+    if (!w.real) wd.el.dataset.untimed = 'true';
     host.appendChild(wd.el); out.push(wd);
     if (w.sp !== false) host.appendChild(document.createTextNode(' '));
   });
@@ -108,13 +82,15 @@ export function buildPreview(keepPos?: boolean) {
   box.innerHTML = ''; LINES = [];
   if (!S.lines.length) { box.innerHTML = '<div class="empty">Тут появится живое превью лирики</div>'; return; }
   const R = ranges();
+  const gaps = new Map(previewGaps(R, GAP_DOTS).map(gap => [gap.before, gap]));
   S.lines.forEach((l, i) => {
-    const gapFrom = i ? R[i - 1].b : 0;
-    if (R[i].a - gapFrom >= GAP_DOTS) { const d = mkDots(gapFrom, R[i].a, l.agent || 'v1'); box.appendChild(d.el); LINES.push(d); }
-    const { wm, wb } = lineWords(i), words: Word[] = [];
+    const gap = gaps.get(i);
+    if (gap) { const d = mkDots(gap.a, gap.b, l.agent || 'v1'); box.appendChild(d.el); LINES.push(d); }
+    const { wm, wb, backing } = lineWords(i), words: Word[] = [];
     const el = document.createElement('div'); el.className = 'pl'; el.id = 'pl' + i; el.dataset.agent = l.agent || 'v1';
     mkWords(el, wm, words);
-    if (wb) { const b = span('bg'); el.appendChild(b); mkWords(b, wb, words); }
+    let bg: PLine['backing'];
+    if (wb) { const b = span('bg'); el.appendChild(b); mkWords(b, wb, words); if (backing) bg = { el: b, a: backing.a, b: backing.b }; }
     el.tabIndex = 0; el.title = 'Двойной клик или Enter — изменить текст прямо здесь';
     el.onclick = () => { if (!PREVIEW_EDIT.active) seekTo(l.t); };
     el.ondblclick = e => {
@@ -125,7 +101,7 @@ export function buildPreview(keepPos?: boolean) {
       editPreview(i, host, layer, wordIndex >= 0 ? wordIndex : undefined);
     };
     el.onkeydown = e => { if (e.key === 'Enter' && e.target === el) { e.preventDefault(); editPreview(i, el); } };
-    box.appendChild(el); LINES.push({ el, ref: l, a: R[i].a, b: R[i].b, words, i });
+    box.appendChild(el); LINES.push({ el, ref: l, a: R[i].a, b: R[i].b, words, i, backing: bg });
   });
   visibility = new IntersectionObserver(entries => { for (const e of entries) { if (e.isIntersecting) visible.add(e.target); else visible.delete(e.target); } }, { root: box.parentElement, rootMargin: '200px 0px' });
   LINES.forEach(l => visibility!.observe(l.el));
@@ -152,8 +128,8 @@ function updatePreviewRows() {
   const R = ranges(), rows = [...dirtyRows].map(i => LINES.find(l => l.i === i));
   if (rows.some((row,j) => !row || row.ref !== S.lines[row.i] || !R[[...dirtyRows][j]] || row.a !== R[row.i].a || row.b !== R[row.i].b)) return false;
   for (const row of rows as PLine[]) {
-    const {wm,wb} = lineWords(row.i); row.words = []; row.el.replaceChildren(); mkWords(row.el,wm,row.words);
-    if (wb) { const b = span('bg'); row.el.appendChild(b); mkWords(b,wb,row.words); }
+    const {wm,wb,backing} = lineWords(row.i); row.words = []; row.backing = undefined; row.el.replaceChildren(); mkWords(row.el,wm,row.words);
+    if (wb) { const b = span('bg'); row.el.appendChild(b); mkWords(b,wb,row.words); if (backing) row.backing = { el: b, a: backing.a, b: backing.b }; }
   }
   dirtyRows.clear(); dirty = false; return true;
 }
@@ -165,7 +141,7 @@ function put(p: Part, prop: string, v: number, eps: number, css: (v: number) => 
   p.c[prop] = v; p.el.style.setProperty(prop, css(v));
 }
 const px = (v: number) => v.toFixed(2) + 'px', pct = (v: number) => v.toFixed(1) + '%', num = (v: number) => v.toFixed(4);
-const lift = (v: number) => `translate3d(0,calc(var(--ls) * ${v.toFixed(5)}),0)`;
+const lift = (v: number) => `translate3d(0,calc(var(--motion-size,var(--ls)) * ${v.toFixed(5)}),0)`;
 const stateOf = (T: number, a: number, b: number) => T < a ? 0 : T >= b ? 2 : 1; // not sung · active · sung
 const prog = (T: number, a: number, b: number) => T <= a ? 0 : T >= b ? 1 : (T - a) / (b - a);
 
@@ -178,28 +154,33 @@ function paintWord(w: Word, T: number, dt: number, fx: boolean) {
   const st = stateOf(T, w.a, w.b), p = prog(T, w.a, w.b);
   if (w.dot) {
     const q = st === 1 ? p : st / 2;
-    const v = springs(w, dotSprings, C.dScale(q), C.dLift(q), C.dGlow(q), C.dOp(q), dt);
+    const v = fx ? springs(w, dotSprings, C.dScale(q), C.dLift(q), C.dGlow(q), C.dOp(q), dt) : { s: 1, y: 0, g: 0, o: C.dOp(q) };
+    if (!fx) w.sp = undefined;
     put(w, 'transform', v.y, 1e-4, lift); put(w, 'scale', v.s, 1e-3, num); put(w, 'opacity', v.o, 1e-3, num);
     put(w, '--gb', 4 + 6 * v.g, 0.5, px); put(w, '--go', v.g * 0.9, 0.01, num);
     return;
   }
-  const v = fx ? karaokeMotion(p) : { s: 1, y: 0, g: 0 };
+  const target = fx && w.real ? karaokeMotion(p) : { s: 1, y: 0, g: 0 };
+  const v = fx && w.real ? springs(w, wordSprings, target.s, target.y, target.g, undefined, dt) : target;
+  if (!fx) w.sp = undefined;
   put(w, 'scale', v.s, 1e-3, num); put(w, 'transform', v.y, 1e-4, lift);
   if (!w.letters) {
-    put(w, '--gp', st === 0 ? -20 : st === 2 ? 100 : -20 + 120 * p, 0.05, pct);
+    put(w, '--gp', !w.real ? -20 : karaokeFill(p), 0.05, pct);
     put(w, '--gb', 4 + 2 * v.g, 0.5, px); put(w, '--go', Math.min(v.g * 0.35, 1), 0.01, num);
     return;
   }
   w.letters.forEach(l => {
-    const ls = stateOf(T, l.a, l.b), lp = prog(T, l.a, l.b);
-    const gp = ls === 0 ? -20 : ls === 2 ? 100 : -20 + 120 * lp;
-    const lv = fx ? karaokeMotion(lp, true) : { s: 1, y: 0, g: 0 };
+    const lp = prog(T, l.a, l.b);
+    const gp = karaokeFill(lp);
+    const target = fx ? karaokeMotion(lp, true) : { s: 1, y: 0, g: 0 };
+    const lv = fx ? springs(l, wordSprings, target.s, target.y, target.g, undefined, dt) : target;
+    if (!fx) l.sp = undefined;
     put(l, '--gp', gp, 0.05, pct); put(l, 'transform', lv.y * 2, 1e-4, lift); put(l, 'scale', lv.s, 1e-3, num);
-    put(l, '--gb', 4 + 6 * lv.g, 0.5, px); put(l, '--go', Math.min(lv.g * .3, .3), 0.01, num);
+    put(l, '--gb', 4 + 6 * lv.g, 0.5, px); put(l, '--go', Math.min(lv.g * 1.85, 1), 0.01, num);
   });
 }
 
-let lastT = performance.now(), lastBlur = '', scrCur = -2, wheelOn = false;
+let lastT = performance.now(), lastMediaT = NaN, lastBlur = '', scrCur = -2, wheelOn = false;
 const LOOK = 0.3; // scroll to a line slightly before its first word
 /* wheel over the preview scrolls it by hand; it returns to the current line 3 s after the last wheel */
 const SCR = { base: 0, manual: 0, until: 0 };
@@ -208,18 +189,25 @@ function applyScroll() { const el = inner(); if (!el) return; el.style.transitio
 export function previewFrame(t: number) {
   if (PREVIEW_EDIT.active) return;
   if (dirty && !updatePreviewRows()) buildPreview(true);
-  const nowMs = performance.now(), dt = Math.min(0.25, (nowMs - lastT) / 1000); lastT = nowMs;
+  const nowMs = performance.now(), frameDt = Math.min(0.25, (nowMs - lastT) / 1000); lastT = nowMs;
   const T = t + (S.voff || 0) / 1000, R = ranges();
+  // Pauses and explicit seeks pin motion to the media clock and discard spring momentum.
+  // Also detect direct media seeks that bypass seekTo(). Fill is always linear and unsmoothed.
+  const jumped = !Number.isFinite(lastMediaT) || T < lastMediaT || T - lastMediaT > Math.max(.1, frameDt * 4);
+  const dt = !S.playing || PV.lastAct === -2 || jumped ? 0 : frameDt;
+  lastMediaT = T;
   if (!wheelOn) { const lyr = inner()?.parentElement; if (lyr) { wheelOn = true; lyr.addEventListener('wheel', e => { if (PREVIEW_EDIT.active) return; e.preventDefault(); SCR.manual -= e.deltaY; SCR.until = performance.now() + 3000; applyScroll(); }, { passive: false }); } }
   // line states; the blur map is redrawn only when the current line changes
-  let cur = -1;
+  const cur = currentPreviewLine(LINES, T);
   LINES.forEach((L, k) => {
+    if (L.backing) {
+      const bg = L.backing, state = T < bg.a ? 'ns' : T >= bg.b ? 'sung' : 'act';
+      if (bg.el.dataset.state !== state) bg.el.dataset.state = state;
+    }
     const st = T < L.a ? 'ns' : T >= L.b ? 'sung' : 'act';
-    if (st === 'act' && cur < 0) cur = k;
     const cls = 'pl' + (L.dots ? ' dots' : '') + ' ' + st + (L.dots && st === 'act' && T > L.b - DOT_HIDE ? ' hide' : '');
     if (L.st !== cls) { L.st = cls; L.el.className = cls; }
   });
-  if (cur < 0) cur = LINES.reduce((m, L, k) => L.a <= T ? k : m, -1);
   const sounding = LINES.flatMap((line, k) => T >= line.a && T < line.b ? [k] : []);
   const blurKey = `${cur}:${sounding.join(',')}:${S.blur}`;
   if (blurKey !== lastBlur) {
@@ -227,9 +215,14 @@ export function previewFrame(t: number) {
     LINES.forEach((L, k) => { const d = sounding.length ? Math.min(...sounding.map(i => Math.abs(k - i))) : Math.abs(k - cur); L.el.style.setProperty('--blur', S.blur && d && cur >= 0 ? Math.min(BLUR * d, BLUR * 5.465).toFixed(2) + 'px' : '0px'); });
   }
   const { act, active, idx } = liveLines(R, T, LOOK), key = idx + ':' + cur;
+  // React can replace editor className without changing the media focus. Reconcile overlaps
+  // on every frame, writing only changed classes (as with the timeline's "now" chips).
+  document.querySelectorAll('.ln').forEach(e => {
+    const on = active.includes(+e.id.slice(2));
+    if (e.classList.contains('on') !== on) e.classList.toggle('on', on);
+  });
   if (key !== PV.lastAct + ':' + scrCur) {
     PV.lastAct = idx; scrCur = cur;
-    document.querySelectorAll('.ln').forEach(e => e.classList.toggle('on', active.includes(+e.id.slice(2))));
     const dl = LINES[cur]?.dots && T >= LINES[cur].a && T < LINES[cur].b ? LINES[cur].el : null; // an interlude: centre the dots
     const target = dl || document.getElementById('pl' + (idx >= 0 ? idx : Math.max(0, act))), box = inner();
     if (target && box) { const lyr = box.parentElement as HTMLElement; SCR.base = -(target.offsetTop + target.offsetHeight / 2 - lyr.clientHeight / 2); if (!SCR.manual) applyScroll(); }

@@ -125,7 +125,7 @@ a{color:var(--acc)}
 .stepper span.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
 .stepper span.cur{color:var(--acc-txt);background:var(--acc);border:0;font-weight:700}
 .qa{margin-top:10px;display:flex;flex-direction:column;gap:4px;max-height:220px;overflow:auto;font-size:12.5px}
-.qa div{padding:5px 9px;border-radius:8px;border:1px solid var(--line);cursor:pointer}
+.qa button{padding:5px 9px;border-radius:8px;border:1px solid var(--line);cursor:pointer;text-align:left;font:inherit;white-space:normal}
 .qa .err{border-color:rgba(255,138,138,.5);color:#ffb0b0}.qa .warn{border-color:rgba(251,191,36,.4);color:#fde7a6}
 details.llm{margin-top:10px}details.llm summary{cursor:pointer;color:var(--mut);font-size:13px}
 details.llm .grid2{margin-top:8px}
@@ -708,11 +708,19 @@ fieldset.editor-commands{margin:0;min-width:0;border:0;border-top:1px solid var(
 /* Keep the unsung side visibly dim: the previous .8 alpha concealed the sweep. */
 .stage .pl.act{--ga:1;--ge:.35}
 .stage .pl.act .bg{--ga:.85;--ge:.28}
+/* Backing is compact and follows its own supplied vocal window, independently of the lead. */
+.pl .bg[data-state]{width:fit-content;max-width:100%;--motion-size:1em}
+.pl[data-agent=v2] .bg[data-state]{margin-left:auto}
+.stage .pl .bg[data-state]{--ga:.6;--ge:.3}
+.pl .bg[data-state=ns] :is(.w,.lt){background-image:none;text-shadow:0 0 var(--blur) rgba(255,255,255,var(--ge))}
+.pl .bg[data-state=sung] :is(.w,.lt){background-image:none;text-shadow:0 0 var(--blur) rgba(255,255,255,var(--ga))}
+.pl .bg[data-state=act] :is(.w:not(.lg),.lt){background-image:linear-gradient(90deg,rgba(255,255,255,var(--ga)) var(--gp,-20%),rgba(255,255,255,var(--ge)) calc(var(--gp,-20%) + 20%));text-shadow:0 0 var(--gb,4px) rgba(255,255,255,var(--go,0))}
+.pl .w[data-untimed],.pl .bg[data-state] .w[data-untimed]{background-image:none;text-shadow:0 0 var(--blur) rgba(255,255,255,var(--ge))}
 @media(max-width:1200px) and (min-width:801px){main.page-sync.studio-inspecting:not(.studio-hide-lines),html.app main.page-sync.studio-inspecting:not(.studio-hide-lines){grid-template-columns:var(--studioLinesWidth,255px) minmax(0,1fr) 250px}}
 @media(max-width:800px){main.page-sync.studio-inspecting:not(.studio-hide-lines),html.app main.page-sync.studio-inspecting:not(.studio-hide-lines){grid-template-columns:var(--studioLinesWidth,255px) minmax(0,1fr)}}
 @media(max-width:600px){.sidebar-resize{display:none}}
 
-@media(prefers-reduced-motion:reduce){.lyrics-inner{transition:none!important}.pl{transition:none}}
+@media(prefers-reduced-motion:reduce){.lyrics-inner{transition:none!important}.pl,.pl.dots .dg{transition:none}}
 /* Flex lists must not compress a multiline row below its contents. */
 .ln.compact-line{flex:0 0 auto}.compact-line .addbg{opacity:1}
 .compact-line .compact-delete-back{color:var(--err)}

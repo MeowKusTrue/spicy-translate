@@ -8,6 +8,45 @@ def heard(text, start=30):
 
 
 class LineWindowsTest(unittest.TestCase):
+    def test_optional_passes_change_windows_and_stop_retrying_resolved_rows(self):
+        lines = [{'text':'left'}, {'text':'target'}, {'text':'right'}]
+        anchors = {0:(1,2), 2:(6,7)}
+        calls, events = [], []
+        def refine(lo, hi, text):
+            calls.append((lo,hi,text))
+            return None if len(calls) == 1 else [(1,2,.9),(3,4,.9),(6,7,.9)]
+        got = recover_line_candidates(lines, anchors, 10, refine, str.split, lambda i:i==1,
+                                      passes=3, progress=lambda **e:events.append(e))
+        self.assertEqual(got, [{'row':1,'spans':[(3,4,.9)]}])
+        self.assertEqual(calls, [(.6,7.4,'left target right'), (1,7,'left target right')])
+        self.assertEqual(events[-1]['pass'],3)
+        self.assertEqual(events[-1]['total'],0)
+        self.assertEqual(events[-1]['attempted'],2)
+        self.assertEqual(events[-1]['resolved'],1)
+
+    def test_third_pass_uses_anchor_gap_and_does_not_promote_weak_proposals(self):
+        lines = [{'text':'left'}, {'text':'target'}, {'text':'right'}]
+        calls = []
+        def refine(lo, hi, text):
+            calls.append((lo,hi,text))
+            return [(3,4,.9)] if text=='target' else [(1,2,.9),(3,4,.1),(6,7,.9)]
+        got = recover_line_candidates(lines,{0:(1,2),2:(6,7)},10,refine,str.split,lambda i:i==1,passes=3)
+        self.assertEqual(calls[-1],(2,6,'target'))
+        self.assertEqual(got[0]['spans'],[(3,4,.9)])
+
+    def test_retry_of_located_weak_row_preserves_manual_word_and_rejects_overlap(self):
+        lines = [{'text':'one two','sync':{'orig':[{'a':3,'b':3.5},{'a':None,'b':None}]}}]
+        calls = []
+        def refine(lo,hi,text):
+            calls.append((lo,hi,text))
+            return [(2.5,3,.9),(3.6,4,.9)]
+        got = recover_line_candidates(lines,{0:(2,5)},10,refine,str.split,lambda i:True,passes=3,retry_rows={0})
+        self.assertEqual(got[0]['spans'][0][:2],(3,3.5))
+        self.assertEqual(len(calls),1)
+        self.assertEqual(lines[0]['sync']['orig'][0],{'a':3,'b':3.5})
+        self.assertEqual(recover_line_candidates(lines,{0:(2,5)},10,
+            lambda *args:[(2.5,3,.9),(3.2,4,.9)],str.split,lambda i:True,passes=2,retry_rows={0}),[])
+
     def test_recovery_uses_acoustic_context_not_guessed_line_times(self):
         lines = [{'text': 'left'}, {'text': 'missing words', 't': 999}, {'text': 'right'}]
         located = {0: (1, 2), 2: (6, 7)}

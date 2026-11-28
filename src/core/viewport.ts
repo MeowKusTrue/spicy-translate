@@ -10,6 +10,16 @@ export function timelineView(start:number, scale:number, width:number, duration:
  const px=Math.max(min,Math.min(MAX_TIMELINE_SCALE,Number.isFinite(scale)?scale:140));
  return {px,start:Math.max(0,Math.min(Number.isFinite(start)?start:0,Math.max(0,d-w/px)))};
 }
+/** Follow playback and explicit paused seeks; pointer gestures own the viewport until release. */
+export function followTimeline(start:number, scale:number, width:number, duration:number, time:number,
+ state:{following:boolean;playing:boolean;seeking:boolean;interacting:boolean}) {
+ const view=timelineView(start,scale,width,duration), span=Math.max(1,width)/view.px;
+ if(state.following && !state.interacting && (state.playing || state.seeking) &&
+   (time<view.start || time>view.start+span*.8)) {
+  return timelineView(time-span*.25,view.px,width,duration);
+ }
+ return view;
+}
 export function zoomTimeline(start:number,scale:number,width:number,duration:number,x:number,factor:number) {
  const anchor=Math.max(0,Math.min(width,x)), time=start+anchor/scale;
  const next=timelineView(start,scale*factor,width,duration);

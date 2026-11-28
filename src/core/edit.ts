@@ -76,9 +76,9 @@ export function replaceUnit(text: string, sync: WordSync[] | null | undefined, k
   return { text: normalized.text, sync: normalized.sync || null };
 }
 
-/** New empty line at time t (kept sorted by start). Returns its index. */
-export function insertLine(lines: Line[], t: number, extra: Partial<Line> = {}): number {
-  let i = lines.findIndex(l => l.t > t); if (i < 0) i = lines.length;
+/** Insert a new row at an explicit lyric position, or near time t without reordering existing rows. */
+export function insertLine(lines: Line[], t: number, extra: Partial<Line> = {}, at?: number): number {
+  let i = at ?? lines.findIndex(l => l.t > t); if (i < 0) i = lines.length;
   const nx = lines[i], end = Math.max(t + 0.5, Math.min(t + 3, nx ? nx.t : t + 3));
   lines.splice(i, 0, { t: r3(t), end: r3(end), text: '', tr: '', ...extra });
   return i;

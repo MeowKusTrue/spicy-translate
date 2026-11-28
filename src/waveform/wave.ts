@@ -2,7 +2,8 @@
 import { timelineExtent, timelineView, zoomTimeline, fitTimeline, timelineTick, mmss, plainW, secCategory, sectionsOf, type Section } from '../core/index.ts';
 import { JOIN, bandRows as coreBandRows, lineAt as coreLineAt, trackRows, type Layer } from '../core/index.ts';
 import { S, clamp, doubtful, emit, isBg, isTr, lineState, ls, mainLayerFor, mkLayer, status, viewWords } from '../state.ts';
-import { now } from '../audio.ts';
+import { now, subscribeSeek } from '../audio.ts';
+import { followTimeline } from '../core/viewport.ts';
 import { computePeaks, onsets } from './peaks.ts';
 import PeaksWorker from './peaks.worker.ts?worker&inline';
 import SpecWorker from './spec.worker.ts?worker&inline';
@@ -12,7 +13,7 @@ export type Lane = 'main' | 'bg';
 type Spec = { data: Uint8Array; cols: number; lod: SpectralLevel[]; tiles: Map<string, HTMLCanvasElement> };
 export type Box = { i: number; k: number; a: number; b: number; y: number; h: number; real: boolean; g: boolean; lane: Lane; layer: Layer };
 export const W = {
-  viewportDirty: true, follow: true,
+  viewportDirty: true, follow: true, seekPending: false,
   peaks: null as Float32Array | null, pps: 200, px: 140, start: 0,
   G: { mY: 3, mH: 44, bY: 50, bH: 32, wY: 85, lY: 140, lH: 24 }, rows: [] as number[], nr: 1,
   wordRows: { main: [] as number[], bg: [] as number[] }, wordN: { main: 1, bg: 1 },
@@ -61,6 +62,7 @@ export function clearProjectWave() {
   W.peaks = W.vpeaks = null; W.spec = W.vspec = null;
   W.onsets = []; W.vonsets = []; W.multi = []; W.boxes = []; W.secs = [];
   W.drag = W.pend = null; W.snapAt = null; W.flash = null; W.start = 0;
+  W.follow = true; W.seekPending = false; requestWaveRender();
 }
 export async function buildPeaks(file: Blob) {
   const my = ++gen; vgen++;
@@ -149,9 +151,12 @@ export const bandRows = () => coreBandRows(S.lines);
 let layoutVer = -1, layoutLayer: Layer | null = null;
 const raster = document.createElement('canvas');
 let rasterKey = '', rasterPeaks: Float32Array | null = null, rasterSpec: Spec | null = null;
+let watchingSeeks = false;
 export function drawWave() { renderWave(true); }
 export function drawWaveFrame() { renderWave(false); }
 function renderWave(force: boolean) {
+  // Register after module initialization: audio and preview share a circular import graph.
+  if (!watchingSeeks) { subscribeSeek(() => { W.seekPending=true; requestWaveRender(); }); watchingSeeks=true; W.seekPending=true; }
   const cv = canvas(); if (!cv || !S.dock) return;
   const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
   if (!w || !h) return;
@@ -159,7 +164,10 @@ function renderWave(force: boolean) {
   const g = cv.getContext('2d')!;
   W.viewportDirty = false;
   const t = now();
-  if (S.playing && W.follow && !W.drag && (t < W.start || t > W.start + w / W.px * 0.8)) W.start = Math.max(0, t - w / W.px * 0.25);
+  const interacting = !!(W.drag || W.pend);
+  const view = followTimeline(W.start,W.px,w,songLen(),t,{following:W.follow,playing:S.playing,seeking:W.seekPending,interacting});
+  W.start = view.start; W.px = view.px;
+  if (!interacting) W.seekPending = false;
   drawRuler(w,dpr);
   const key = [S.ver, w,h,dpr,W.start,W.px,S.layer,S.sel?.i,S.sel?.k,[...S.picked].join(','),W.multi.map(q=>`${q.i}:${q.k}:${q.layer}`).join(','),S.waveView,S.waveVoice,LANES.m,LANES.b,LANES.l,TH.t,TH.a,TH.a2].join('/');
   const canCache = !W.drag;
@@ -358,7 +366,7 @@ function publishViewport(){
  const geo=Object.values(W.G).join(':');if(root&&(geo!==geometrySnapshot||root!==geometryRoot)){geometrySnapshot=geo;geometryRoot=root;for(const [k,v] of Object.entries(W.G))root.style.setProperty('--'+k,v+'px');}
 }
 export function requestWaveRender(){W.viewportDirty=true;}
-export function navigateTimeline(start:number,px=W.px,manual=true){const view=timelineView(start,px,canvas()?.clientWidth||800,songLen());W.start=view.start;W.px=view.px;if(manual)W.follow=false;requestWaveRender();}
+export function navigateTimeline(start:number,px=W.px,manual=true){const view=timelineView(start,px,canvas()?.clientWidth||800,songLen());W.start=view.start;W.px=view.px;if(manual)W.follow=false;requestWaveRender();publishViewport();}
 export function zoomAt(mx: number, f: number) {const v=zoomTimeline(W.start,W.px,canvas()?.clientWidth||800,songLen(),mx,f);navigateTimeline(v.start,v.px);}
 export function fitSong(){const v=fitTimeline(0,songLen(),canvas()?.clientWidth||800,songLen(),0);navigateTimeline(v.start,v.px);}
 export function fitSelection(){

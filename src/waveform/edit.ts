@@ -268,6 +268,7 @@ export function setupWave(cv: HTMLCanvasElement) {
     } else tip(e, null);
   };
   const onUp = () => {
+    if (W.pend || W.drag) requestWaveRender();
     if (W.pend) {
       const p = W.pend; W.pend = null;
       if (p.type === 'pick') { pickLine(p.i, p.e); drawWave(); return; }
@@ -306,10 +307,9 @@ export function setupWave(cv: HTMLCanvasElement) {
         const onto = S.lines[d.onto]; S.lines.splice(S.lines.indexOf(d.l), 1);
         return dropTimingOnto(d.l, S.lines.indexOf(onto), d.l.t);
       }
-      if (d.type === 'ledge') { const sl = S.sel ? S.lines[S.sel.i] : null; S.lines.sort((x, y) => x.t - y.t); if (sl && S.sel) S.sel.i = S.lines.indexOf(sl); buildPreview(true); }
-      if (d.type === 'line' || d.type === 'sec' || d.type === 'lines') { // keep lines ordered by start; the selection follows its line
-        const sl = S.sel ? S.lines[S.sel.i] : null; S.lines.sort((x, y) => x.t - y.t);
-        if (sl && S.sel) S.sel.i = S.lines.indexOf(sl); S.picked.clear();
+      if (d.type === 'ledge') buildPreview(true);
+      if (d.type === 'line' || d.type === 'sec' || d.type === 'lines') { // timing edits preserve source order and every row index
+        S.picked.clear();
         if (d.type === 'lines') d.ls.forEach((l: typeof S.lines[0]) => S.picked.add(S.lines.indexOf(l))); // the moved lines stay picked
         buildPreview(true);
       }

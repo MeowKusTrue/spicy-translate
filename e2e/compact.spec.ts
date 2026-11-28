@@ -48,7 +48,7 @@ test('Russian syllable preview is reversible and preserves word and backing span
   await page.getByRole('button', { name: 'Отменить', exact: true }).click(); await expect.poll(async () => (await project()).lines[0].text).toBe('музыку');
 });
 
-test('fitting can reorder phrases while the selected word follows its original phrase', async ({ page, request }) => {
+test('fitting and export preserve lyric order and the selected phrase when timings cross', async ({ page, request }) => {
   const project = async () => (await (await request.get('/api/project')).json()).project;
   const alternate = { ...fixture, lines: [
     { t: 0, end: 12, text: 'поздняя', tr: '', sync: { orig: [{ a: 8, b: 9 }] } },
@@ -58,8 +58,17 @@ test('fitting can reorder phrases while the selected word follows its original p
   await page.locator('#fileProj').setInputFiles({ name: 'reorder.spicy.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(alternate)) });
   await page.locator('#nav-sync').click();
   await page.locator('#lines').getByRole('button', { name: 'поздняя', exact: true }).click(); await page.locator('#btnFitEveryLine').click();
-  await expect.poll(async () => (await project()).lines.map((l: any) => l.text)).toEqual(['ранняя', 'поздняя']);
+  await expect.poll(async () => (await project()).lines.map((l: any) => [l.text, l.t, l.end])).toEqual([['поздняя', 8, 9], ['ранняя', 2, 3]]);
   await expect(page.locator('#wordInspector h3')).toHaveText('поздняя');
+  await expect(page.locator('#ln0')).toHaveClass(/\bselected\b/);
+  await expect(page.locator('#ln1')).not.toHaveClass(/\bselected\b/);
   await page.getByRole('button', { name: 'Отменить', exact: true }).click();
   await expect.poll(async () => (await project()).lines.map((l: any) => [l.text, l.t, l.end])).toEqual([['поздняя', 0, 12], ['ранняя', 1, 7]]);
+  await expect(page.locator('#wordInspector h3')).toHaveText('поздняя');
+  await page.locator('#btnStudioExport').click(); await page.locator('#btnShow').click(); if (await page.locator('#exportPreflight').isVisible()) await page.locator('#btnExportAnyway').click();
+  await expect.poll(async () => (await project()).lines.map((l: any) => [l.text, l.t, l.end])).toEqual([['поздняя', 8, 9], ['ранняя', 2, 3]]);
+  await expect(page.locator('#out')).toContainText('поздняя');
+  await expect(page.locator('#out')).toContainText('ранняя');
+  const xml = await page.locator('#out').textContent();
+  expect(xml!.indexOf('поздняя')).toBeLessThan(xml!.indexOf('ранняя'));
 });

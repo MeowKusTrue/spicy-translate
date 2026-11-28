@@ -13,6 +13,7 @@ import { session } from './projectSession.ts';
 import { PREVIEW_EDIT } from './previewEdit.ts';
 import { setPage } from './hotkeys.ts';
 import { clearLastOriginalReference, syncOriginalReference } from './audioCache.ts';
+import { recentProjects } from './core/projectHistory.ts';
 function transitionBlocked() { return S.busyAuto || S.busyLlm || S.align || S.setup || S.editDraft || PREVIEW_EDIT.active; }
 
 export const explicitProject = () => ls.get('project:explicit') === '1';
@@ -113,21 +114,35 @@ function idb() {
 /* ---------- snapshots: the project as it was, kept in IndexedDB (auto every 3 min, before anything replaces it) ---------- */
 export interface Snap { id?: number; at: number; key: string; title: string; artist: string; n: number; tr: number; reason: string; json: string }
 let lastSnap = '';
+const pendingSnaps = new Map<string, Promise<void>>();
 /** save the current project (or a given project JSON); identical consecutive snapshots are skipped */
 export async function snapshot(reason: string, json?: string) {
   const body = json ?? (S.lines.length ? projectJSON() : ''); if (!body || body === lastSnap) return;
-  lastSnap = body;
-  try {
-    const p = JSON.parse(body), lines: { tr?: string }[] = p.lines || []; if (!lines.length) return;
-    const rec: Snap = { at: Date.now(), key: norm((p.meta?.artist || '') + ' - ' + (p.meta?.title || '')), title: p.meta?.title || '', artist: p.meta?.artist || '', n: lines.length, tr: lines.filter(l => l.tr && l.tr.trim()).length, reason, json: body };
-    const db = await idb(), st = db.transaction('snaps', 'readwrite').objectStore('snaps');
-    st.add(rec);
-    // History is never pruned implicitly.
-  } catch {}
+  const pending = pendingSnaps.get(body); if (pending) return pending;
+  const write = (async () => {
+    try {
+      const p = JSON.parse(body), lines: { tr?: string }[] = p.lines || []; if (!lines.length) return;
+      const rec: Snap = { at: Date.now(), key: norm((p.meta?.artist || '') + ' - ' + (p.meta?.title || '')), title: p.meta?.title || '', artist: p.meta?.artist || '', n: lines.length, tr: lines.filter(l => l.tr && l.tr.trim()).length, reason, json: body };
+      const db = await idb();
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction('snaps', 'readwrite');
+        tx.oncomplete = () => resolve();
+        tx.onerror = tx.onabort = () => reject(tx.error || new Error('Snapshot transaction failed'));
+        tx.objectStore('snaps').add(rec);
+      });
+      // Failed writes must stay retryable. Request success alone is not a committed backup.
+      lastSnap = body;
+      // History is never pruned implicitly.
+    } catch {}
+  })();
+  pendingSnaps.set(body, write);
+  try { await write; } finally { pendingSnaps.delete(body); }
 }
 export async function listSnaps(): Promise<Snap[]> {
   try { const db = await idb(); return await new Promise(res => { const q = db.transaction('snaps').objectStore('snaps').getAll(); q.onsuccess = () => res((q.result as Snap[]).sort((a, b) => b.at - a.at)); q.onerror = () => res([]); }); } catch { return []; }
 }
+/** One row per named song, with all versions available under history. No stored backups are deleted. */
+export async function listRecentProjects() { return recentProjects(await listSnaps()); }
 /** open a snapshot (the current project is snapshotted first, so this can be undone the same way) */
 export async function restoreSnap(s: Snap) {
   if (transitionBlocked()) { status('st1', 'Заверши текущую операцию или правку перед открытием проекта.', 'err'); return; }

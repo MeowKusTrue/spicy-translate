@@ -1,7 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { audioProgressPercent, audioStageFraction } from '../src/core/audioProgress.ts';
+import { advanceAudioProgress, audioProgressDetail, audioProgressPercent, audioStageFraction } from '../src/core/audioProgress.ts';
 const plan=['upload','demucs','transcribe','align','cache'];
 describe('combined audio progress',()=>{
+ it('normalizes actual retry-window counts across passes, including skipped passes',()=>{
+  expect(audioStageFraction({stage:'recover',pass:1,passTotal:3,done:4,total:4})).toBeCloseTo(1/3);
+  expect(audioStageFraction({stage:'recover',pass:2,passTotal:3,done:0,total:2})).toBeCloseTo(1/3);
+  expect(audioStageFraction({stage:'recover',pass:2,passTotal:3,done:1,total:2})).toBe(.5);
+  expect(audioStageFraction({stage:'recover',pass:3,passTotal:3,done:0,total:0})).toBe(1);
+ });
+ it('keeps progress monotonic and track counts separate when backing retries start',()=>{
+  const plan=['upload','locate','align','recover','cache'];
+  const orig=advanceAudioProgress(null,{stage:'recover',track:'orig' as const,pass:3,passTotal:3,done:2,total:2,resolved:4,unresolved:1,plan});
+  const backing=advanceAudioProgress(orig,{stage:'recover',track:'bgo' as const,pass:1,passTotal:3,done:0,total:3,resolved:0,unresolved:3,plan});
+  expect(audioProgressPercent(backing)).toBe(audioProgressPercent(orig));
+  expect(backing.tracks?.orig?.resolved).toBe(4);
+  expect(backing.tracks?.bgo?.resolved).toBe(0);
+  expect(backing.done).toBe(0);expect(backing.total).toBe(3);
+  const device=advanceAudioProgress(backing,{stage:'device',phase:'recover',done:0,total:0,plan});
+  expect(audioProgressPercent(device)).toBe(audioProgressPercent(backing));
+ });
+ it('labels retry windows and proposals as distinct from applied changes or model bytes',()=>{
+  const detail=audioProgressDetail({stage:'recover',track:'bgo',pass:2,passTotal:3,done:1,total:4,attempted:7,resolved:2,unresolved:3,candidates:2});
+  expect(detail).toContain('Бэки');expect(detail).toContain('проход 2 из 3');
+  expect(detail).toContain('проверены окна: 1 из 4');expect(detail).toContain('проверок всего: 7');
+  expect(detail).toContain('строк с вариантами: 2');expect(detail).toContain('без варианта: 3');
+  expect(detail).not.toContain('примен');
+ });
  it('uses chunk counts when a stage only exposes a binary completion flag',()=>{
   expect(audioStageFraction({stage:'demucs',done:0,total:1,subDone:5,subTotal:10})).toBe(.5);
   expect(audioStageFraction({stage:'demucs',done:1,total:1,subDone:5,subTotal:10})).toBe(1);

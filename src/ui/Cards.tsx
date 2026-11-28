@@ -6,14 +6,16 @@ import { mmss, plainW, stopLine, wordList } from '../core/index.ts';
 import { S, doubtful, emit, lineState, mainLayerFor, status } from '../state.ts';
 import { seekTo, hasVoiceAudio } from '../audio.ts';
 import { buildPreview } from '../preview.ts';
-import { idbPut, listSnaps, newEmptyProject, loadProject, restoreSnap, scheduleSave, snapshot, trackKey, type Snap } from '../persist.ts';
+import { idbPut, listRecentProjects, newEmptyProject, loadProject, restoreSnap, scheduleSave, snapshot, trackKey } from '../persist.ts';
+import type { RecentProject } from '../core/projectHistory.ts';
 import { loadManual, loadTrack, openLyricsFile, search, setMode } from '../load.ts';
 import { selectWord, snap, doUndo, doRedo } from '../sync.ts';
 import { CompactLines } from './CompactLines.tsx';
 import { ModePicker } from './Studio.tsx';
 import { LANGS, applyPaste, autoTranslate, clearTr, copyPrompt, llmTranslate } from '../translate.ts';
-import { copyTTML, download, gotoQa, runQa, saveLRC, saveProjectFile, saveSRT, toggleCode } from '../exporting.ts';
+import { copyTTML, download, gotoQa, reviewProject, saveLRC, saveProjectFile, saveSRT, toggleCode } from '../exporting.ts';
 import { drawWave } from '../waveform/wave.ts';
+import { openRecording } from '../recording.ts';
 import { agentOf, clearPicked, cycleAgent, pickLine } from '../agents.ts';
 import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { secPick } from '../waveform/edit.ts';
@@ -264,7 +266,8 @@ const doubts = () => S.lines.reduce((n, l) => n + Object.values(l.sync || {}).re
 export function ExportCard() {
   const bi = S.meta.mode === 'bilingual', qa = S.qa, errs = qa ? qa.filter(x => x.sev === 'err').length : 0, st = stopLine(S.lines, S.meta.mode);
   return <section className="card">
-    <h2>Экспорт TTML</h2>
+    <h2>Импорт, проверка и экспорт</h2>
+    {!S.lines.length && <p className="hint">Проект пока пустой. Нажми «Открыть проект / TTML» ниже или перетащи файл сюда. После загрузки можно проверить текст и тайминги без экспорта.</p>}
     <ModePicker />
     <p className="hint" id="modeHint">{S.meta.mode === 'original' ? 'Экспортируется оригинал и его бэки. Перевод не требуется и не заменяет оригинальный текст.' : bi
       ? 'Экспериментально: оригинал — основная строка, перевод — мелким фоновым вокалом под ней. Пословный режим включается сам; слои синхронизируются отдельно (переключатель в панели синхры).'
@@ -287,6 +290,7 @@ export function ExportCard() {
     <div className="row" style={{ marginTop: 8, flexWrap: 'wrap' }}>
       <button className="sm" id="btnLrc" onClick={saveLRC}>LRC</button><button className="sm" id="btnSrt" onClick={saveSRT}>SRT (субтитры)</button>
       <button className="sm" id="btnProjSave" onClick={saveProjectFile}>Сохранить проект</button>
+      <button className="sm" id="btnRecordVideo" disabled={!S.hasAudio} onClick={openRecording}>Записать видео · 9:16 / 1:1 / 16:9</button>
       <label className="btn sm" style={{ padding: '6px 10px', fontSize: 12.5 }} title="Проект .spicy.json или готовый TTML (тайминги, бэки, секции)">Открыть проект / TTML<input type="file" id="fileProj" accept=".json,.ttml,.xml,.lrc" hidden
         onChange={e => { const f = e.target.files?.[0]; if (f) openLyricsFile(f); e.target.value = ''; }} /></label>
     </div>
@@ -296,9 +300,9 @@ export function ExportCard() {
           <button className="sm pri" id="btnFolderSave" onClick={saveToFolder}>Сохранить сюда <kbd>Ctrl+S</kbd></button><button className="sm" onClick={pickFolder}>Сменить</button><button className="sm ic" title="Отвязать папку от трека" onClick={unlinkFolder}>✕</button></>
         : <><span>Папка проекта<small>TTML, проект и аудио лежат вместе; <kbd>Ctrl+S</kbd> сохраняет туда без вопросов</small></span><button className="sm" id="btnFolderPick" onClick={() => saveToFolder()}>📁 Выбрать папку и сохранить</button></>}
     </div>}
-    <div className="row" style={{ marginTop: 8 }}><button className="sm" id="btnQa" title="Проверка перед экспортом: пустые, перекрытия, слишком короткие слова…" onClick={runQa}>✔ Проверка (QA)</button>
+    <div className="row" style={{ marginTop: 8 }}><button className="sm" id="btnQa" disabled={!S.lines.length} title="Проверить проект и выбрать исправления без экспорта файла" onClick={reviewProject}>Проверить и исправить</button>
       <small className="hint" id="qaSum" style={{ margin: 0 }}>{qa && S.lines.length ? (qa.length ? `ошибок: ${errs}, замечаний: ${qa.length - errs}` : 'всё чисто ✓') : ''}</small></div>
-    <div className="qa" id="qaOut">{(qa || []).slice(0, 80).map((x, k) => <div key={k} className={x.sev} onClick={() => x.action === 'metadata' ? openSongwriters() : gotoQa(x.i)}>{`${x.action === 'metadata' ? 'Метаданные песни' : `строка ${x.i + 1}`}: ${x.msg}`}</div>)}</div>
+    <div className="qa" id="qaOut">{(qa || []).slice(0, 80).map((x, k) => <button type="button" key={k} className={x.sev} onClick={() => x.action === 'metadata' ? openSongwriters() : gotoQa(x.i, x.layer)}>{`${x.action === 'metadata' ? 'Метаданные песни' : `строка ${x.i + 1}`}: ${x.msg}`}</button>)}</div>
     <pre className="out" id="out" hidden={S.out == null}>{S.out}</pre>
     <ol className="steps" style={{ marginTop: 14 }}>
       <li>Открой песню в Spotify со Spicy Lyrics, нажми <b>Lyrics Manager</b>.</li>
@@ -390,12 +394,12 @@ export function Next({ to, label }: { to: Page; label: string }) {
 
 /** history: every project version kept in this browser (auto every 3 min and before anything replaces it) */
 export function HistoryCard() {
-  const [list, setList] = useState<Snap[] | null>(null), [q, setQ] = useState('');
-  const load = () => listSnaps().then(setList);
+  const [list, setList] = useState<RecentProject[] | null>(null), [q, setQ] = useState('');
+  const load = () => listRecentProjects().then(setList);
   useEffect(() => { load(); }, []);
-  const f = q.trim().toLowerCase(), shown = (list || []).filter(s => !f || (s.artist + ' ' + s.title).toLowerCase().includes(f));
+  const f = q.trim().toLowerCase(), shown = (list || []).filter(({ latest: s }) => !f || (s.artist + ' ' + s.title).toLowerCase().includes(f));
   return <section className="card">
-    <h2>Проекты и история <small>снимки в этом браузере</small></h2>
+    <h2>Проекты и история <small>последние версии в этом браузере</small></h2>
     <button id="btnNewProject" onClick={async e => { const b = e.currentTarget; b.disabled = true; try { await newEmptyProject(); await load(); } finally { b.disabled = false; } }}>Новый пустой проект</button>
     <div className="row">
       <input type="text" placeholder="найти по названию…" value={q} onChange={e => setQ(e.target.value)} />
@@ -404,9 +408,15 @@ export function HistoryCard() {
       <button className="sm" id="btnDataDir" title="Папка с проектом сервера, экспортом и авто-таймингом (нужен локальный сервер: приложение, батник, npm run serve)" onClick={() => openFolder('data')}>📂 Папка</button>
     </div>
     <div className="snaps" id="snaps">{list == null ? <p className="hint">Загружаю…</p> : !shown.length ? <p className="hint">Снимков пока нет — они появятся сами через пару минут работы.</p>
-      : shown.slice(0, 40).map(s => <div className="item" key={s.id}>
+      : shown.slice(0, 40).map(({ key, latest: s, history }) => <Fragment key={key}><div className="item" data-project-key={key}>
         <div><b>{s.title || 'без названия'}</b><small>{`${s.artist || '—'} · ${new Date(s.at).toLocaleString()} · строк ${s.n}, перевод ${s.tr}/${s.n} · ${s.reason}`}</small></div>
         <button className="sm" onClick={() => restoreSnap(s).then(load)}>Вернуть</button>
-      </div>)}</div>
+      </div>{history.length > 1 && <details>
+        <summary>Предыдущие версии ({history.length - 1})</summary>
+        {history.slice(1).map(old => <div className="item" key={old.id ?? old.at}>
+          <div><b>{old.title || 'без названия'}</b><small>{`${new Date(old.at).toLocaleString()} · строк ${old.n}, перевод ${old.tr}/${old.n} · ${old.reason}`}</small></div>
+          <button className="sm" onClick={() => restoreSnap(old).then(load)}>Вернуть</button>
+        </div>)}
+      </details>}</Fragment>)}</div>
   </section>;
 }

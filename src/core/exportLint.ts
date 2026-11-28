@@ -21,25 +21,27 @@ export function lintExport(o: ExportOpts): ExportIssue[] {
   const first = o.lines.reduce((best, l, i) => l.t < (o.lines[best]?.t ?? Infinity) ? i : best, 0);
   const writers = [...(o.songwriters || []), ...(o.meta || []).filter(m => m.key === 'songwriter').flatMap(m => m.value)];
   if (o.lines.length && !writers.some(s => s.trim())) issues.push({i:first,sev:'warn',action:'metadata',msg:'Не указаны авторы песни (songwriters).',advice:'Добавь каждого автора отдельным именем в метаданные. Исполнитель и автор могут быть разными людьми; имя не подставляется автоматически.'});
-  let previous: { i: number; end: number } | undefined;
   o.lines.forEach((line, i) => {
     if (!Number.isFinite(line.t) || !Number.isFinite(line.end) || line.t < 0 || line.end <= line.t) issues.push({ i, sev: 'err', msg: 'Некорректное начало или конец строки. Исправь время в редакторе.' });
     const main: Layer = mode === 'translation' && line.tr.trim() ? 'tr' : 'orig';
     const mainText = editorText(line, main);
     if (mainText.trim()) {
       const ws = getWords(mainText, line.sync?.[main], line.t, line.end);
-      const overlap = previous ? previous.end - ws[0].a : 0;
       const issue = issues.find(x => x.i === i && x.msg.startsWith('начинается раньше конца строки '));
+      const related = issue?.msg.match(/конца строки (\d+)/), previousIndex = related ? +related[1] - 1 : -1;
+      const previous = o.lines[previousIndex];
+      const previousLayer = previous && mode === 'translation' && previous.tr.trim() ? 'tr' : 'orig';
+      const previousWords = previous ? getWords(editorText(previous, previousLayer), previous.sync?.[previousLayer], previous.t, previous.end) : [];
+      const overlap = previousWords.length && ws.length ? previousWords[previousWords.length - 1].b - ws[0].a : 0;
       if (issue && previous && Number.isFinite(overlap) && overlap > 0.05) {
         issue.layer = main;
         issue.advice = 'Перекрытие может быть намеренным дуэтом. Проверь на слух; можно подтвердить его для этой сессии или явно сдвинуть всю текущую строку вправо.';
-        issue.ignoredKey = `overlap:${previous.i}:${i}:${main}:${JSON.stringify([o.lines[previous.i], line])}`;
+        issue.ignoredKey = `overlap:${previousIndex}:${i}:${main}:${JSON.stringify([previous, line])}`;
         const shifted = structuredClone(line);
         shiftLine(shifted, line, overlap);
         issue.fix = { label: `Сдвинуть всю строку вправо на +${overlap.toFixed(3)} с`, line: shifted };
         issue.fixes = [issue.fix];
       }
-      previous = { i, end: ws[ws.length - 1].b };
     }
     if (!editorText(line, main).trim() && (line.bg?.text.trim() || line.bg?.tr.trim())) {
       const promoted = structuredClone(line);

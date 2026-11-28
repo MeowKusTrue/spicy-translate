@@ -3,6 +3,8 @@
 import { useSyncExternalStore } from 'react';
 import { splitWords, syncComplete, units, wordList } from './core/index.ts';
 import type { Layer, Line, MetaEntry, Mode, WordSync } from './core/index.ts';
+import type { AudioProgressState } from './core/audioProgress.ts';
+import type { AlignmentCandidate } from './core/autoAlign.ts';
 
 export type Msg = { msg: string; cls: string };
 export type Page = 'track' | 'text' | 'tr' | 'sync' | 'export';
@@ -31,11 +33,11 @@ export const S = {
   waveView: 'wave' as 'wave' | 'spec', // the wave panel shows the waveform or a spectrogram
   chips: 'big' as 'big' | 'small' | 'off', // word chips under the wave
   dock: false, fx: true, snap: true, onsetSnap: true, waveVoice: false, autoFit: false, fitPad: { a: 0, b: 0 }, loop: false, voff: 0, lat: 100, // autoFit: line ends follow their words (+fitPad ms of slack)
-  align: null as null | { stage: string; done: number; total: number; device: string; plan?: string[]; sub?: string; subDone?: number; subTotal?: number; bytes?: boolean; elapsed?: number; cancelled?: boolean; phase?: string }, // auto-timing in progress
+  align: null as null | (AudioProgressState & { device: string; sub?: string; elapsed?: number; cancelled?: boolean }), // auto-timing in progress
   alignPanel: null as null | { gpu: import('./autoAlign.ts').Gpu | null; st: import('./autoAlign.ts').SetupState | null; pick: string; err: string },
-  backingReview: null as null | { candidates: Line[]; picked: Set<number>; audio: Blob | null; title: string; artist: string },
+  backingReview: null as null | { candidates: Line[]; picked: Set<number>; audio: Blob; generation: number; project: string },
   transcriptionReview: null as null | { lines: Line[]; audio: Blob; generation: number; project: string },
-  alignmentReview: null as null | { candidates: { row: number; line: Line }[]; before: Line[]; audio: Blob; generation: number; replace: boolean },
+  alignmentReview: null as null | { candidates: AlignmentCandidate[]; before: Line[]; audio: Blob; generation: number; replace: boolean },
   setup: null as null | { step: string; pct: number }, // auto-timing install in progress
   ver: 0, // bumps whenever preview timings change
   // form fields

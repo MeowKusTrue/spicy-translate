@@ -2,7 +2,7 @@
 import { entriesToLines, mmss, parseLRC, parsePlain, type Line, type Mode, importLyrics, ttmlMeta } from './core/index.ts';
 import { punctuationLine } from './core/punctuation.ts';
 import { S, emit, ls, status, type LrclibHit } from './state.ts';
-import { audio, pause, seekTo, clearVoiceAudio } from './audio.ts';
+import { audio, pause, seekTo, clearVoiceAudio, volumeGain } from './audio.ts';
 import { buildPreview } from './preview.ts';
 import { restoreCover } from './cover.ts';
 import { spreadSplits } from './syllables.ts';
@@ -67,7 +67,7 @@ export function setLines(lines: Line[], dur: number, keep = false, backedUp = fa
   if (!keep) { S.undo = []; S.redo = []; }
   if (!keep || !hadLines) S.layer = S.meta.mode === 'original' ? 'orig' : lines.some(l => l.tr && l.tr.trim()) ? 'tr' : 'orig';
   else if (S.sel && S.sel.i >= lines.length) S.sel = lines.length ? { i: lines.length - 1, k: 0 } : null;
-  S.duration = Math.max(dur || 0, lines.length ? lines[lines.length - 1].end + 2 : 0, S.hasAudio ? audio.duration || 0 : 0);
+  S.duration = Math.max(dur || 0, lines.length ? lines.reduce((end, l) => Math.max(end, l.end), 0) + 2 : 0, S.hasAudio ? audio.duration || 0 : 0);
   buildPreview();
   if (!keep) { seekTo(0); if (lines.length) selectWord(0, 0); }
   emit();
@@ -90,7 +90,7 @@ export async function loadAudioFile(file: Blob & { name?: string }, fromCache?: 
   const generation = session.generation;
   pause(); S.transcriptionReview = null; clearVoiceAudio(); clearProjectWave(); S.waveVoice = false; clearLastOriginalReference(true);
   const a = audio; if (S.audioUrl) URL.revokeObjectURL(S.audioUrl);
-  S.audioUrl = URL.createObjectURL(file); a.src = S.audioUrl; S.hasAudio = true; S.audioBlob = file; a.playbackRate = S.rate; a.volume = S.vol;
+  S.audioUrl = URL.createObjectURL(file); a.src = S.audioUrl; S.hasAudio = true; S.audioBlob = file; a.playbackRate = S.rate; a.volume = volumeGain(S.vol);
   if (!fromCache) ls.set('project:explicit', '1');
   saveProject();
   const meta = new Promise<number>(r => { a.onloadedmetadata = () => { if (generation !== session.generation || S.audioBlob !== file) return r(0); S.duration = Math.max(S.duration, a.duration); emit(); r(a.duration); }; setTimeout(() => r(0), 4000); });

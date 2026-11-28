@@ -53,11 +53,10 @@ export function trackRows(lines: Line[], layer: Layer) {
   const packed = intervalRows(spans), rows = lines.map(() => -1);
   spans.forEach((span, j) => { rows[span.i] = packed[j]; }); return rows;
 }
-/** background-only lines follow their words and lines stay ordered by start; returns the new index of `keep` (or -1) */
+/** Fit spans to words without changing lyric order; returns the index of `keep` (or -1). */
 export function fitAndSort(lines: Line[], keep?: Line | null, auto?: Pad | null) {
   let moved = false;
   lines.forEach(l => { const t = l.t; if (auto && fitsWords(l)) fitLineToWords(l, auto); else fitBgOnly(l); if (l.t !== t) moved = true; }); // auto: every line follows its words
-  if (moved) lines.sort((x, y) => x.t - y.t);
   return { moved, at: keep ? lines.indexOf(keep) : -1 };
 }
 

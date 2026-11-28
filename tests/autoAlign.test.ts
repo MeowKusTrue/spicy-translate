@@ -1,9 +1,48 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { addBacking, alignArgs, recommendedModels, wordAlignmentScope, prepareWordAlignment, mergeWordAlignment, alignmentSelection, alignmentCandidates } from '../src/core/autoAlign.ts';
+import { addBacking, alignArgs, alignOptions, backingCandidates, recommendedModels, wordAlignmentScope, prepareWordAlignment, mergeWordAlignment, alignmentSelection, alignmentCandidates } from '../src/core/autoAlign.ts';
 import type { Line } from '../src/core/types.ts';
 
 describe('auto alignment models and backing import', () => {
+  it('requires explicit valid pass count and forwards only bounded pass/layer CLI options', () => {
+    expect(alignOptions().passes).toBe(1);
+    for (const passes of [0,4,-1,2.5,'3',NaN]) expect(alignOptions({passes} as never).passes).toBe(1);
+    expect(alignOptions({passes:3}).passes).toBe(3);
+    expect(alignArgs(new URLSearchParams('passes=3&layers=bgo'))).toEqual(['--sep','htdemucs','--asr','turbo','--aligner','w2v','--passes','3','--layers','bgo']);
+    expect(alignArgs(new URLSearchParams('passes=999&layers=--force'))).not.toContain('--passes');
+    expect(alignArgs(new URLSearchParams('passes=999&layers=--force'))).not.toContain('--layers');
+  });
+  it('keeps original and backing proposals separately on the same row, ignoring other supplied layers', () => {
+    const before: Line[] = [{t:0,end:4,text:'lead',tr:'перевод',bg:{text:'echo',tr:'эхо'},sync:{tr:[{a:1,b:2}],bg:[{a:2,b:3}]}}];
+    const orig={row:0,layer:'orig',line:{...before[0],sync:{orig:[{a:.5,b:1,g:1}]}}};
+    const bgo={row:0,layer:'bgo',line:{...before[0],tr:'evil',sync:{orig:[{a:99,b:100}],bgo:[{a:2,b:3,g:1}],tr:[{a:99,b:100}]}}};
+    const got=alignmentCandidates([orig,bgo,bgo,{...bgo,layer:'tr'}],before,null);
+    expect(got.map(c=>c.layer)).toEqual(['orig','bgo']);
+    expect(got[1].line.sync).toEqual({bgo:[{a:2,b:3,g:1}]});
+    const applied=mergeWordAlignment(before[0],got[1].line,before[0])!;
+    expect(applied.text).toBe('lead');expect(applied.bg).toEqual(before[0].bg);
+    expect(applied.sync?.orig).toEqual(before[0].sync?.orig);
+    expect(applied.sync?.tr).toEqual(before[0].sync?.tr);expect(applied.sync?.bg).toEqual(before[0].sync?.bg);
+    expect(alignmentCandidates([{...bgo,line:{...bgo.line,bg:{text:'new text',tr:''}}}],before,null)).toEqual([]);
+    expect(alignmentCandidates([bgo],[{...before[0],approved:{bgo:true}}],null)).toEqual([]);
+  });
+  it('scopes existing-backing requests and forced reruns without releasing original protection',()=>{
+    const lines:Line[]=[{t:0,end:2,text:'lead',tr:'',bg:{text:'echo',tr:''},approved:{orig:true,bgo:true}}];
+    expect(prepareWordAlignment(lines,true,null,['bgo'])[0].approved).toEqual({orig:true});
+    expect(lines[0].approved).toEqual({orig:true,bgo:true});
+    expect(wordAlignmentScope(lines,['bgo'])).toEqual({pending:0,protectedLayers:1});
+  });
+  it('sanitizes new backing drafts without trusting worker originals, approval or translations',()=>{
+    const got=backingCandidates([{t:1,end:2,text:'evil lead',tr:'evil',approved:{bgo:true},bg:{text:' echo ',tr:'evil'},sync:{bgo:[{a:1,b:2}]}}]);
+    expect(got).toEqual([{t:1,end:2,text:'',tr:'',bg:{text:'echo',tr:''},sync:{bgo:[{a:1,b:2,g:1}]}}]);
+    expect(backingCandidates([{t:-1,end:2,bg:{text:'bad'}},{t:1,end:2,bg:{text:42}}])).toEqual([]);
+  });
+  it('adding reviewed backing preserves existing lyric order even with crossed timings', () => {
+    const lines: Line[] = [{t:8,end:9,text:'first',tr:''},{t:1,end:2,text:'second',tr:''}];
+    const candidate: Line = {t:3,end:4,text:'',tr:'',bg:{text:'echo',tr:''}};
+    expect(addBacking(lines,[candidate]).slice(0,2)).toEqual(lines);
+    expect(addBacking(lines,[])).toEqual(lines);
+  });
   it('restricts recovery proposals to requested matching rows and original timing only', () => {
     const before: Line[] = [{t:0,end:3,text:'one word',tr:'translation',sync:{tr:[{a:0,b:3}]}}, {t:3,end:6,text:'other word',tr:''}];
     const candidate = {row:0,line:{...before[0],tr:'corrupted',sync:{orig:[{a:.2,b:1,g:1},{a:1,b:2,g:1}],tr:[{a:99,b:100}]}}};
@@ -67,6 +106,16 @@ describe('auto alignment models and backing import', () => {
 
 
 describe('word timing retry on already synced projects', () => {
+  it('accepts timings for existing units without adding or removing syllable boundaries', () => {
+    for (const text of ['Малина', 'Ма|ли|на', 'два\u00a0слова']) {
+      const before: Line = {t:1,end:3,text,tr:''};
+      const sync = text.includes('|') ? [{a:1,b:1.5,g:1 as const},{a:1.5,b:2,g:1 as const},{a:2,b:3,g:1 as const}] : [{a:1,b:3,g:1 as const}];
+      const result: Line = {...before,sync:{orig:sync}};
+      expect(mergeWordAlignment(before,result,before)?.text).toBe(text);
+      expect(mergeWordAlignment(before,{...result,text:text + '|а'},before)).toBeNull();
+      expect(before.sync).toBeUndefined();
+    }
+  });
   const line = (): Line => ({ t: 0, end: 3, text: 'Старые слова', tr: 'Translation', approved: {orig:true}, sync: {orig:[{a:0,b:1},{a:1,b:3}],tr:[{a:0,b:3}]} });
   const result = (): Line => ({t:0,end:3,text:'Старые слова',tr:'',sync:{orig:[{a:.3,b:1.2,g:1},{a:1.5,b:2.8,g:1}]}});
   it('identifies complete and protected layers rather than starting a silent no-op',()=>{

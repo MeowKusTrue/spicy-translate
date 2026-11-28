@@ -1,6 +1,28 @@
 import { describe, it, expect } from 'vitest';
 import { timelineExtent, timelineView, zoomTimeline, fitTimeline, wheelZoomFactor, timelineTick, MAX_TIMELINE_SCALE } from '../src/core/viewport.ts';
 import { spectralLevels } from '../src/waveform/spec.ts';
+import { followTimeline } from '../src/core/viewport.ts';
+
+describe('timeline follow', () => {
+ const active = { following: true, playing: true, seeking: false, interacting: false };
+ it('follows playback in both directions and bounds the view at the song end', () => {
+  expect(followTimeline(0,100,800,60,9,active).start).toBe(7);
+  expect(followTimeline(20,100,800,60,5,active).start).toBe(3);
+  expect(followTimeline(50,100,800,60,59,active).start).toBe(52);
+ });
+ it('reveals explicit paused seeks, but leaves an idle paused viewport alone', () => {
+  expect(followTimeline(0,100,800,60,30,{...active,playing:false,seeking:true}).start).toBe(28);
+  expect(followTimeline(0,100,800,60,30,{...active,playing:false}).start).toBe(0);
+ });
+ it('respects manual navigation and freezes the viewport throughout pointer gestures', () => {
+  expect(followTimeline(0,100,800,60,30,{...active,following:false,seeking:true}).start).toBe(0);
+  expect(followTimeline(0,100,800,60,30,{...active,interacting:true,seeking:true}).start).toBe(0);
+ });
+ it('does not move for visible playback or create blank time in a full-song view', () => {
+  expect(followTimeline(10,100,800,60,14,active).start).toBe(10);
+  expect(followTimeline(0,800/60,800,60,59,active).start).toBe(0);
+ });
+});
 describe('timeline navigation',()=>{
  it('keeps the time beneath the pointer fixed while zooming both directions',()=>{for(const x of [0,111,799])for(const factor of [.8,1.2,3]){const v=zoomTimeline(30,100,800,300,x,factor);expect(v.start+x/v.px).toBeCloseTo(30+x/100,9);}});
  it('bounds scale and scroll without blank time after the song',()=>{expect(timelineView(-9,1e9,800,240)).toEqual({start:0,px:MAX_TIMELINE_SCALE});expect(timelineView(999,1,800,240)).toEqual({start:0,px:800/240});const v=timelineView(999,100,800,240);expect(v.start+800/v.px).toBe(240);});

@@ -51,24 +51,34 @@ test('durable hash cache, isolated operations, RX import and conflict safety', {
   fs.writeFileSync(path.join(fake, 'align.py'), `
     const fs = require('node:fs'), path = require('node:path');
     const args = process.argv.slice(2), out = args[args.indexOf('-o') + 1];
-    if (!args.includes('--separate-only') && !args.includes('--vocal-file')) process.exit(8);
+    const detectOnly = args.includes('--detect-only');
+    if (detectOnly && (!args.includes('--detect-back') || args.includes('--vocal-file') || args.includes('--transcribe'))) process.exit(10);
+    if (!args.includes('--separate-only') && !args.includes('--vocal-file') && !detectOnly) process.exit(8);
     let vocal = args.includes('--vocal-file') ? args[args.indexOf('--vocal-file') + 1] : '';
     if (!vocal) {
-      const stems = out.replace(/\\.json$/, '.stems'); fs.mkdirSync(stems, {recursive:true});
+      const stems = args.includes('--stems-dir') ? args[args.indexOf('--stems-dir') + 1] : out.replace(/\\.json$/, '.stems');
+      fs.mkdirSync(stems, {recursive:true});
       const requested = args[args.indexOf('--sep')+1], source = ['roformer', 'kim-vocal-2'].includes(requested) ? requested : 'htdemucs';
       vocal = path.join(stems, source === 'htdemucs' ? 'vocals.wav' : 'vocals-' + source + '.wav');
-      fs.copyFileSync(args[0], vocal);
       const model = source === 'roformer' ? 'vocals_mel_band_roformer.ckpt' : source === 'kim-vocal-2' ? 'Kim_Vocal_2.onnx' : 'htdemucs';
-      fs.writeFileSync(vocal + '.json', JSON.stringify({source, model}));
-      fs.appendFileSync(path.join(__dirname, 'extractions.log'), source + '\\n');
+      let committed = false;
+      try { const marker = JSON.parse(fs.readFileSync(vocal + '.json', 'utf8')); committed = fs.statSync(vocal).size > 0 && marker.source === source && marker.model === model; } catch {}
+      if (!committed) {
+        fs.copyFileSync(args[0], vocal);
+        fs.writeFileSync(vocal + '.json', JSON.stringify({source, model}));
+        fs.appendFileSync(path.join(__dirname, 'extractions.log'), source + '\\n');
+      }
     }
     fs.appendFileSync(path.join(__dirname, 'runs.log'), JSON.stringify(args) + '\\n');
     const project = JSON.parse(fs.readFileSync(args[1], 'utf8'));
+    if (detectOnly) project.backingCandidates = [{t:.2,end:.8,text:'',tr:'',bg:{text:'review echo',tr:''},sync:{bgo:[{a:.2,b:.5,g:1},{a:.5,b:.8,g:1}]}}];
     if (args.includes('--transcribe')) {
       if (!args.includes('--vocal-file') || args.includes('--detect-back') || project.lines.length) process.exit(9);
       project.lines = [{t:0, end:1, text:'recognized words', tr:'', sync:{orig:[{a:0,b:.5,g:1},{a:.5,b:1,g:1}]}}];
     }
-    console.log(JSON.stringify({plan: args.includes('--separate-only') ? ['demucs'] : args.includes('--transcribe') ? ['transcribe', 'align'] : ['align']}));
+    const passes = args.includes('--passes') ? Number(args[args.indexOf('--passes') + 1]) : 1;
+    console.log(JSON.stringify({plan: detectOnly ? ['demucs','karaoke','backing'] : args.includes('--separate-only') ? ['demucs'] : args.includes('--transcribe') ? ['transcribe', 'align'] : passes > 1 ? ['locate','align','recover'] : ['align']}));
+    if (passes > 1) console.log(JSON.stringify({stage:detectOnly?'backing':'recover',track:detectOnly?'bgo':'orig',pass:passes,passTotal:passes,done:0,total:0,attempted:0,resolved:0,unresolved:project.lines.length,candidates:detectOnly?project.backingCandidates.length:0}));
     setTimeout(() => { fs.writeFileSync(out, JSON.stringify(project)); console.log(JSON.stringify({done:true, out, vocals:vocal})); }, 250);
   `);
   let child;
@@ -212,6 +222,56 @@ test('durable hash cache, isolated operations, RX import and conflict safety', {
     assert.equal((await request('/api/align/vocals?audioKey=../../bad', 'POST', original)).status, 400);
     assert.equal((await request('/api/align/vocals?audioKey=' + '0'.repeat(64), 'POST', original)).status, 409);
     assert.equal((await request('/api/align?operation=words&audioKey=' + '0'.repeat(64), 'POST', JSON.stringify(project))).status, 409);
+    // Operation and pass count separate result files, while all runs share the committed audio-only stem cache.
+    const runArgs = () => fs.readFileSync(runsLog, 'utf8').trim().split('\n').map(line => JSON.parse(line));
+    const argsValue = (args, flag) => args[args.indexOf(flag) + 1];
+    const baselineRuns = runArgs().length, extractionsBeforePasses = fs.readFileSync(extractionLog, 'utf8');
+    for (const query of ['operation=words&passes=0', 'operation=words&passes=4', 'operation=words&passes=2.5', 'operation=words&layers=unknown', 'operation=backing&transcribe=1']) {
+      assert.equal((await request('/api/align?' + query, 'POST', JSON.stringify(project))).status, 400);
+    }
+    assert.equal((await request('/api/align?operation=backing', 'POST', JSON.stringify(emptyProject))).status, 400);
+    assert.equal(runArgs().length, baselineRuns, 'invalid operation/options never start the worker');
+    const outputPaths = new Set(), runIds = new Set();
+    for (const operation of ['words', 'backing']) for (const passes of [1, 2, 3]) {
+      r = await request('/api/align?operation=' + operation + '&passes=' + passes + '&layers=bgo', 'POST', JSON.stringify(project));
+      assert.equal(r.status, 200); assert.ok(!runIds.has(r.data.runId)); runIds.add(r.data.runId);
+      status = await finished(); assert.equal(status.operation, operation); assert.equal(status.runId, r.data.runId);
+      assert.deepEqual(status.result.lines, project.lines, 'fake worker results cannot mutate the saved source lines');
+      assert.deepEqual(status.result.meta, project.meta);
+      const args = runArgs().at(-1), output = argsValue(args, '-o');
+      assert.equal(path.dirname(output), path.join(cache, 'htdemucs', operation + '-passes' + passes));
+      assert.ok(!outputPaths.has(output)); outputPaths.add(output);
+      assert.equal(argsValue(args, '--stems-dir'), path.join(cache, 'htdemucs', 'out.spicy.stems'));
+      assert.equal(fs.readFileSync(args[1], 'utf8'), JSON.stringify(project), 'request snapshot is isolated from result');
+      assert.equal(argsValue(args, '--layers'), 'bgo');
+      if (passes > 1) {
+        assert.equal(argsValue(args, '--passes'), String(passes));
+        assert.equal(status.pass, passes); assert.equal(status.passTotal, passes);
+        assert.equal(status.track, operation === 'backing' ? 'bgo' : 'orig');
+        assert.equal(status.attempted, 0); assert.equal(status.unresolved, project.lines.length);
+        assert.equal(status.candidates, operation === 'backing' ? 1 : 0);
+        assert.equal(status.done, 0); assert.equal(status.total, 0, 'skipped-pass counters survive stdout forwarding');
+      } else {
+        assert.ok(!args.includes('--passes'), 'default run retains legacy CLI behavior');
+        assert.equal(status.pass, 0, 'new runs clear previous pass metadata');
+      }
+      if (operation === 'backing') {
+        assert.ok(args.includes('--detect-back')); assert.ok(args.includes('--detect-only'));
+        assert.ok(!args.includes('--vocal-file'), 'discovery must use a real backing stem even when an RX vocal exists');
+        assert.ok(!args.includes('--transcribe')); assert.ok(!args.includes('--separate-only'));
+        assert.equal(status.result.backingCandidates[0].bg.text, 'review echo');
+        assert.deepEqual(status.plan, ['demucs','karaoke','backing']);
+      } else {
+        assert.equal(argsValue(args, '--vocal-file'), importFile);
+        assert.ok(!args.includes('--detect-back')); assert.ok(!args.includes('--detect-only'));
+        assert.deepEqual(status.result, project);
+      }
+    }
+    assert.equal(outputPaths.size, 6);
+    assert.equal(fs.readFileSync(extractionLog, 'utf8'), extractionsBeforePasses, 'changing pass count or operation never duplicates a committed vocal extraction');
+    assert.deepEqual(await getVocal(), imported, 'discovery must not replace the imported vocal');
+    assert.equal(fs.readFileSync(importMarker, 'utf8'), importedMarkerBefore);
+    assert.deepEqual((await request('/api/project')).data, liveProject, 'review results never write the live project');
     assert.deepEqual(fs.readFileSync(path.join(tmp, 'data', 'align', 'cache', key, 'original')), original);
     await stop(); await start();
     assert.equal((await request('/api/align/audio?sep=roformer', 'POST', original)).data.vocals, true);

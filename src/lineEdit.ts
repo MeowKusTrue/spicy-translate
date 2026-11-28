@@ -4,7 +4,7 @@ import { repeatAllPlan, planFitAll, stretchLines, alignRows, reflowTextRows, fin
 import { attachPunctuation } from './core/punctuation.ts';
 import { S, clamp, emit, ls, fillLine, isBg, isTr, layerText, lineState, r3, setText, toast, viewWords, wordsOf } from './state.ts';
 import { now } from './audio.ts';
-import { learnAndSpread, spreadSplits } from './syllables.ts';
+import { learnAndSpread } from './syllables.ts';
 import { buildPreview } from './preview.ts';
 import { scheduleSave } from './persist.ts';
 import { CH, afterSyncChange, restore, selectWord, setLayer, snap } from './sync.ts';
@@ -48,14 +48,14 @@ export function focusRow(i: number, sel = 'textarea.o') {
   if (S.page === 'sync') { setTimeout(() => { import('./ui/CompactLines.tsx').then(m => m.editPreviewRow(i, sel.includes('bgrow') ? 'bgo' : 'orig')); }); return; }
   setTimeout(() => { const r = document.getElementById('ln' + i); if (!r) return; r.scrollIntoView({ block: 'center' }); r.querySelector<HTMLInputElement>(sel)?.focus(); });
 }
-export function addLineAt(t: number, bg = false) {
-  snap(); const i = insertLine(S.lines, Math.max(0, r3(t)), bg ? { bg: { text: '', tr: '' } } : {});
+export function addLineAt(t: number, bg = false, at?: number) {
+  snap(); const i = insertLine(S.lines, Math.max(0, r3(t)), bg ? { bg: { text: '', tr: '' } } : {}, at);
   if (S.sel && S.sel.i >= i) S.sel.i++;
   afterLines(); return i;
 }
 export function addLineAfter(i: number) {
   const l = S.lines[i], nx = S.lines[i + 1];
-  focusRow(addLineAt(nx && nx.t < l.end + 0.5 ? (l.t + nx.t) / 2 : l.end));
+  focusRow(addLineAt(nx && nx.t < l.end + 0.5 ? (l.t + nx.t) / 2 : l.end, false, i + 1));
 }
 export const addLineHere = () => focusRow(addLineAt(now()));
 export const addBgHere = () => focusRow(addLineAt(now(), true), '.bgrow textarea');
@@ -180,7 +180,6 @@ export function applyFull() {
   });
   if (S.sel && S.sel.i >= S.lines.length) S.sel = { i: S.lines.length - 1, k: 0 };
   const added = map.filter(m => m < 0).length, removed = old.length - map.filter(m => m >= 0).length;
-  spreadSplits(); // remembered syllable splits
   afterLines(); S.full = fullDraft(); emit();
   toast(`Текст применён${added ? `, новых строк: ${added}` : ''}${removed ? `, удалено: ${removed}` : ''}. Тайминги неизменённых слов на месте. Ctrl+Z — отмена.`, 'ok');
 }
@@ -192,7 +191,7 @@ export function dropCopies(ws: { layer: Layer; w: string; a: number; b: number }
   for (const n of groups) { const l = lineFromWords(ws.slice(at, at + n)); at += n; if (l) made.push(l); }
   if (!made.length) return;
   snap();
-  S.lines.push(...made); S.lines.sort((x, y) => x.t - y.t);
+  S.lines.push(...made);
   const first = made[0], layer = (['orig', 'tr', 'bgo', 'bg'] as Layer[]).find(k => first.sync?.[k]) || S.layer;
   setLayer(layer); S.sel = { i: S.lines.indexOf(first), k: 0 };
   afterLines(); made.forEach(l => S.picked.add(S.lines.indexOf(l))); emit();
@@ -213,7 +212,7 @@ export function pasteLines(at = now()) {
   if (!CLIP.length) return toast('Сначала скопируй строки (Ctrl+C) или тащи строку с Alt.', 'err');
   snap();
   const d = at - CLIP[0].t, add = CLIP.map(o => { const c = clone(o); shiftLine(c, o, d); return c; });
-  S.lines.push(...add); S.lines.sort((x, y) => x.t - y.t);
+  S.lines.push(...add);
   S.sel = { i: S.lines.indexOf(add[0]), k: 0 };
   afterLines(); add.forEach(l => S.picked.add(S.lines.indexOf(l))); emit();
   toast(`Вставлено строк: ${add.length} с ${fmtTime(Math.max(0, at))}. Ctrl+Z — отмена.`, 'ok');
@@ -280,7 +279,7 @@ export function shiftLines(ms: number, all = false) {
   const dd = Math.max(ms / 1000, -Math.min(...ls.map(l => l.t))), n = ls.length;
   if (!dd) return toast('Дальше влево некуда: первая строка уже в 0:00.', 'err');
   snap(); for (const l of ls) shiftLine(l, clone(l), dd);
-  S.lines.sort((x, y) => x.t - y.t); afterLines();
+  afterLines();
   toast(`${dd > 0 ? '+' : ''}${Math.round(dd * 1000)} мс: сдвинуто строк ${n}${all ? ' (вся песня)' : ' после курсора'}, со всеми словами. Ctrl+Z — отмена.`, 'ok');
 }
 
@@ -290,7 +289,7 @@ export function shiftPicked(ms: number) {
   const dd = Math.max(ms / 1000, -Math.min(...ls.map(l => l.t)));
   if (!dd) return toast('Дальше влево некуда: строка уже в 0:00.', 'err');
   snap(); for (const l of ls) shiftLine(l, clone(l), dd);
-  S.lines.sort((x, y) => x.t - y.t); afterLines();
+  afterLines();
   S.picked = new Set(ls.map(l => S.lines.indexOf(l))); emit(); drawWave();
 }
 
@@ -310,7 +309,7 @@ export function clearTiming(i: number) {
 }
 export function duplicateLine(i: number) {
   const l = S.lines[i]; if (!l) return;
-  snap(); const c = clone(l); shiftLine(c, l, Math.max(0.5, l.end - l.t)); S.lines.push(c); S.lines.sort((x, y) => x.t - y.t);
+  snap(); const c = clone(l); shiftLine(c, l, Math.max(0.5, l.end - l.t)); S.lines.splice(i + 1, 0, c);
   S.sel = { i: S.lines.indexOf(c), k: 0 }; afterLines(); S.picked.add(S.sel.i); emit();
   toast('Копия строки поставлена сразу за ней — тащи её за полосу строк куда нужно.', 'ok');
 }
@@ -319,7 +318,7 @@ export function dropTimingOnto(src: Line, dst: number, t0: number) {
   const d = S.lines[dst]; if (!d) return;
   const n = transferTiming(src, d, t0);
   if (!n) return toast('Нечего переносить: у перетащенной строки нет полностью размеченных дорожек, общих с этой.', 'err');
-  S.lines.sort((x, y) => x.t - y.t); S.sel = { i: S.lines.indexOf(d), k: 0 }; afterLines();
+  S.sel = { i: dst, k: 0 }; afterLines();
   toast(`Тайминг перенесён на строку «${plainW(d.text || d.bg?.text || '')}» (дорожек: ${n}). Пунктир — проверь на слух. Ctrl+Z — отмена.`, 'ok');
 }
 
@@ -335,8 +334,8 @@ export function fitLines(i?: number, quiet = false) {
   if (i == null) {
     const plan = planFitAll(S.lines, S.meta.mode, { a: S.fitPad.a / 1000, b: S.fitPad.b / 1000 });
     if (!plan.changed) { if (!quiet) toast(`Границы уже по словам. Без полной разметки: ${plan.skipped}.`, 'ok'); return 0; }
-    snap(); const selected = S.sel ? S.lines[S.sel.i] : null; plan.lines.forEach((l, k) => { S.lines[k].t = l.t; S.lines[k].end = l.end; });
-    S.lines.sort((a, b) => a.t - b.t); if (selected && S.sel) S.sel.i = S.lines.indexOf(selected); S.picked.clear(); S.pickAnchor = -1; W.multi = [];
+    snap(); plan.lines.forEach((l, k) => { S.lines[k].t = l.t; S.lines[k].end = l.end; });
+    S.picked.clear(); S.pickAnchor = -1; W.multi = [];
     after(); if (!quiet) toast(`Подогнано строк: ${plan.changed}. Без полной разметки: ${plan.skipped}. Ctrl+Z — отмена.`, 'ok');
     return plan.changed;
   }

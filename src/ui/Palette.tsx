@@ -4,13 +4,14 @@ import { PAGES, setLoop, setPage, setSnap } from '../hotkeys.ts';
 import { doRedo, doUndo, resetLine, setLayer, spreadAll, spreadSelLine, syllabifyLine } from '../sync.ts';
 import { addBgHere, addLineHere, bracketsToBg, copyLines, copyTiming, fillRepeats, fitLines, setAutoFit, pasteLines, pasteTimingHere, repeatChorus, shiftLines } from '../lineEdit.ts';
 import { autoTranslate, copyPrompt, llmTranslate } from '../translate.ts';
-import { copyTTML, download, runQa, saveLRC, saveProjectFile, saveSRT } from '../exporting.ts';
+import { copyTTML, download, reviewProject, saveLRC, saveProjectFile, saveSRT } from '../exporting.ts';
 import { snapshot } from '../persist.ts';
 import { openMeta } from './MetaModal.tsx';
 import { spellCheck } from '../spell.ts';
 import { geniusWriters } from '../genius.ts';
 import { centerOnSel } from '../waveform/wave.ts';
 import { autoAlign, openAlignPanel } from '../autoAlign.ts';
+import { openRecording } from '../recording.ts';
 
 type Cmd = [title: string, keys: string, run: () => unknown];
 const cmds = (): Cmd[] => [
@@ -58,7 +59,8 @@ const cmds = (): Cmd[] => [
   ['Скачать LRC', '', saveLRC],
   ['Скачать SRT', '', saveSRT],
   ['Сохранить проект в файл', '', saveProjectFile],
-  ['Проверка перед экспортом (QA)', '', () => { setPage('export'); runQa(); }],
+  ['Проверить проект и исправить замечания без экспорта', '', reviewProject],
+  ['Записать видео для TikTok / эдита: обложка, звук, визуализатор', '', openRecording],
   ['Снимок проекта сейчас', '', () => snapshot('вручную')],
   ['Как размечать (справка)', '?', () => { S.help = true; emit(); }],
 ];

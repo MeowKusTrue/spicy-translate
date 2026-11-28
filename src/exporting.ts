@@ -1,5 +1,5 @@
 // Export (TTML/LRC/SRT/project) and QA panel actions.
-import { SHORT_WORD, buildLRC, buildSRT, buildTTML, lintExport, stopLine, type ExportOpts } from './core/index.ts';
+import { SHORT_WORD, buildLRC, buildSRT, buildTTML, lintExport, stopLine, type ExportOpts, type Layer } from './core/index.ts';
 import { S, emit, mainLayerFor, status } from './state.ts';
 import { seekTo } from './audio.ts';
 import { projectJSON, saveText } from './persist.ts';
@@ -10,9 +10,8 @@ import { fitLines } from './lineEdit.ts';
 import { PREVIEW_EDIT } from './previewEdit.ts';
 import { reviewExport } from './ui/ExportPreflight.ts';
 import { copyText } from './translate.ts';
+import { exportFilename } from './core/exportFilename.ts';
 
-const fileBase = () => (S.meta.artist + ' - ' + S.meta.title).replace(/[\\/:*?"<>|]/g, '').trim() || 'lyrics';
-const baseName = () => fileBase() + ` (${S.meta.lang})`;
 export function opts(): ExportOpts {
   return { lines: S.lines, mode: S.meta.mode, wordSpread: S.exp.spread, lang: S.meta.lang,
     offset: parseInt(S.exp.offset, 10) || 0, meta: S.meta.md, roman: S.exp.roman };
@@ -40,15 +39,20 @@ export async function preflight() {
 export async function download() {
   const x = checkExport(); if (!x) return;
   const note = await preflight(); if (note == null) return;
-  const ok = await saveText(`${fileBase()} (${S.meta.lang}).ttml`, buildTTML(opts()), 'application/xml');
+  const ok = await saveText(exportFilename(S.meta, 'ttml'), buildTTML(opts()), 'application/xml');
   if (ok && note) status('st2', note, 'err');
   return ok;
 }
 export async function copyTTML() { if (!checkExport() || await preflight() == null) return; (await copyText(buildTTML(opts()))) ? status('st2', 'TTML скопирован в буфер.', 'ok') : status('st2', 'Буфер заблокирован — нажми «Показать код» и скопируй вручную.', 'err'); }
 export async function toggleCode() { if (S.out == null) { if (!checkExport() || await preflight() == null) return; S.out = buildTTML(opts()); } else S.out = null; emit(); }
-export function saveLRC() { if (!prepareExport() || !S.lines.length) return; saveText(baseName() + '.lrc', buildLRC(opts())); }
-export function saveSRT() { if (!prepareExport() || !S.lines.length) return; saveText(baseName() + '.srt', buildSRT(opts())); }
-export function saveProjectFile() { if (!S.lines.length) return; saveText(baseName() + '.spicy.json', projectJSON(), 'application/json'); }
+export function saveLRC() { if (!prepareExport() || !S.lines.length) return; saveText(exportFilename(S.meta, 'lrc'), buildLRC(opts())); }
+export function saveSRT() { if (!prepareExport() || !S.lines.length) return; saveText(exportFilename(S.meta, 'srt'), buildSRT(opts())); }
+export function saveProjectFile() { if (!S.lines.length) return; saveText(exportFilename(S.meta, 'spicy.json'), projectJSON(), 'application/json'); }
 
 export function runQa() { S.qa = lintExport(opts()); emit(); }
-export function gotoQa(i: number) { S.layer = mainLayerFor(i); seekTo(S.lines[i].t); if (!S.dock) toggleDock(true); selectWord(i, 0); centerOnSel(); }
+/** Full lint and proposed fixes without downloading or fitting line boundaries. */
+export async function reviewProject() {
+  if (PREVIEW_EDIT.active || S.editDraft) { status('st2', 'Сначала сохрани или отмени правку текста в просмотре.', 'err'); return; }
+  runQa(); await reviewExport(opts, 'check'); runQa();
+}
+export function gotoQa(i: number, layer?: Layer) { if (!S.lines[i]) return; S.layer = layer || mainLayerFor(i); seekTo(S.lines[i].t); if (!S.dock) toggleDock(true); selectWord(i, 0); centerOnSel(); }

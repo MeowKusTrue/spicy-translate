@@ -4,6 +4,8 @@ import { PV } from './preview.ts';
 
 export const audio = document.createElement('audio');
 audio.preload = 'auto';
+const seekListeners = new Set<() => void>();
+export function subscribeSeek(listener: () => void) { seekListeners.add(listener); return () => { seekListeners.delete(listener); }; }
 
 let playStop: ReturnType<typeof setTimeout> | undefined;
 let voiceBlob: Blob | null = null, voiceUrl = '';
@@ -56,13 +58,19 @@ export function seekTo(t: number) {
   t = Math.max(0, t);
   if (S.hasAudio) { if (pending) pending.time = t; else audio.currentTime = t; } else { S.vt = t; S.vStart = performance.now(); }
   PV.lastAct = -2;
+  seekListeners.forEach(listener => listener());
 }
 export function setRate(r: number) {
   r = Math.min(2, Math.max(0.25, r));
   if (!S.hasAudio && S.playing) { S.vt = now(); S.vStart = performance.now(); }
   S.rate = r; audio.playbackRate = r; emit();
 }
-export function setVolume(v: number) { audio.volume = v; S.vol = v; ls.set('vol', v); emit(); }
+/** S.vol and preferences store the displayed slider fraction, never the media gain. */
+export function volumeGain(v: number) { return Math.min(1, Math.max(0, Number.isFinite(v) ? v : .3)) ** 2; }
+export function setVolume(v: number) {
+  v = Math.min(1, Math.max(0, Number.isFinite(v) ? v : .3));
+  audio.volume = volumeGain(v); S.vol = v; ls.set('vol', v); emit();
+}
 export function playWord(w: { a: number; b: number }) {
   clearTimeout(playStop); seekTo(w.a); play();
   playStop = setTimeout(pause, ((w.b - w.a) / S.rate) * 1000 + 60);

@@ -6,6 +6,7 @@ import { buildTTML } from './core/index.ts';
 import { S, emit, status } from './state.ts';
 import { idbDel, idbGet, idbPut, loadProject, projectJSON, trackKey } from './persist.ts';
 import { opts, prepareExport, preflight } from './exporting.ts';
+import { exportFilename } from './core/exportFilename.ts';
 
 type Invoke = (c: string, a?: unknown, o?: { headers: Record<string, string> }) => Promise<unknown>;
 const invoke = (window as unknown as { __TAURI__?: { core?: { invoke: Invoke } } }).__TAURI__?.core?.invoke;
@@ -72,7 +73,7 @@ async function access() { // the browser forgets the permission between sessions
   return (await h.queryPermission({ mode: 'readwrite' })) === 'granted' || (await h.requestPermission({ mode: 'readwrite' })) === 'granted';
 }
 const AUDIO_EXT: Record<string, string> = { 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/flac': 'flac', 'audio/x-flac': 'flac', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/ogg': 'ogg', 'audio/opus': 'opus', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac' };
-const base = () => ((S.meta.artist + ' - ' + S.meta.title).replace(/[\\/:*?"<>|]/g, '').trim() || 'lyrics') + ` (${S.meta.lang})`;
+const base = () => exportFilename(S.meta, 'ttml').slice(0, -5);
 
 /** Ctrl+S: TTML + project into the folder (asks for one the first time), the audio once */
 export async function saveToFolder() {

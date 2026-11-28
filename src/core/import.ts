@@ -107,7 +107,7 @@ export function parseTTML(xml: string): Line[] {
       }
     }
   }
-  return out.map(punctuationLine).sort((x, y) => x.t - y.t);
+  return out.map(punctuationLine);
 }
 
 /** song metadata from a TTML <head>: Apple <songwriter> names + <amll:meta key value> (not our own amll:sections etc.) */

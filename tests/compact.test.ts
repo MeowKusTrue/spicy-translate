@@ -25,13 +25,13 @@ describe('fit every line for export without changing word times', () => {
     const out = buildTTML({ lines: [l], mode: 'original', wordSpread: false });
     expect(out).toContain('<p begin="0:02.000" end="0:03.000"'); expect(l.t).toBe(0);
   });
-  it('exports in time order when fitting changes the original order of phrases', () => {
+  it('preserves lyric order when fitting changes phrase times', () => {
     const lines: Line[] = [
       { t: 0, end: 12, text: 'поздняя', tr: '', sync: { orig: [{ a: 8, b: 9 }] } },
       { t: 1, end: 7, text: 'ранняя', tr: '', sync: { orig: [{ a: 2, b: 3 }] } },
     ];
     const out = buildTTML({ lines, mode: 'original' });
-    expect(out.indexOf('ранняя')).toBeLessThan(out.indexOf('поздняя')); expect(lines[0].text).toBe('поздняя');
+    expect(out.indexOf('поздняя')).toBeLessThan(out.indexOf('ранняя')); expect(lines[0].text).toBe('поздняя');
   });
 });
 describe('Russian transfer patterns and explicit vocal approximation', () => {

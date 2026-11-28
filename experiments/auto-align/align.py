@@ -8,9 +8,9 @@ torchaudio MMS-FA for backing vocals (what bench.py measured best). No lyrics: -
 Each auto word gets c = the model's confidence (the editor marks low ones for checking).
 Fills lines[].sync.orig / .bgo with {a, b, g:1}; hand-marked spans (no g) are kept.
 """
-import argparse, json, os, re, subprocess, sys, wave
+import argparse, copy, json, os, re, subprocess, sys, wave
 import numpy as np
-from line_windows import locate_line_windows, recover_line_candidates
+from line_windows import confident_spans, locate_line_windows, recover_line_candidates
 
 SR = 16000
 FREE_PEN = 0.5   # per-frame cost of "not this line" at window edges; higher = line spreads wider
@@ -464,17 +464,18 @@ def whisper_pipeline(device, model):
     return asr
 
 
-def transcribe(voc, device, lang=None, model='turbo', progress_stage='transcribe'):
+def transcribe(voc, device, lang=None, model='turbo', progress_stage='transcribe', asr=None, report_progress=True):
     """[(word, a, b)] from the vocal stem: piece by piece (long-form chunking in transformers crashes with word times)"""
     import torch
     cuda = dev_name(device) == 'cuda'
-    asr = whisper_pipeline(device, model)
+    own_model = asr is None
+    asr = whisper_pipeline(device, model) if own_model else asr
     gen = {'task': 'transcribe', 'num_beams': 1, **({'language': lang} if lang else {})}
     loud = np.sqrt(np.mean(voc ** 2)) + 1e-9
     # Full large-v3 word timestamps retain cross-attention; 28 s can exhaust a 10 GB GPU.
     words, ws = [], (windows(voc, most=12.0, least=8.0) if model == 'large-v3' else windows(voc))
     for k, (s, e) in enumerate(ws):
-        stage(progress_stage, k, len(ws))
+        if report_progress: stage(progress_stage, k, len(ws))
         x = voc[s:e]
         if np.sqrt(np.mean(x ** 2)) < 0.08 * loud: continue  # no singing here: Whisper would make something up
         out = asr({'raw': x, 'sampling_rate': SR}, return_timestamps='word', generate_kwargs=gen)
@@ -493,7 +494,8 @@ def transcribe(voc, device, lang=None, model='turbo', progress_stage='transcribe
             words.append([w, s / SR + float(a), s / SR + float(b) if b is not None else None])
     for k, w in enumerate(words):  # whisper leaves some ends open
         if w[2] is None or w[2] <= w[1]: w[2] = min(w[1] + 0.4, words[k + 1][1]) if k + 1 < len(words) else w[1] + 0.4
-    del asr; torch.cuda.empty_cache() if cuda else None
+    if own_model:
+        del asr; torch.cuda.empty_cache() if cuda else None
     return words
 
 
@@ -529,6 +531,51 @@ def backing_candidates(words, lines):
     return out
 
 
+def detect_backing_passes(back, lines, device, lang, model, passes, warnings=None):
+    """Separate review track: optional ASR retries change bounded known-line crops, never project text."""
+    if passes == 1:
+        return backing_candidates(transcribe(back,device,lang,model,'backing'),lines)
+    asr = whisper_pipeline(device,model)
+    found, seen, attempted = [], set(), 0
+    duration = len(back)/SR
+    rows = [ln for ln in lines if isinstance(ln.get('t'),(int,float)) and isinstance(ln.get('end'),(int,float))
+            and np.isfinite(ln['t']) and np.isfinite(ln['end']) and 0<=ln['t']<ln['end'] and ln['t']<duration]
+    def overlap(a,b): return a['t']<b['end'] and b['t']<a['end']
+    def resolved(ln): return any(overlap(ln,c) for c in found)
+    def norm(c): return re.sub(r'[^\w]+',' ',c['bg']['text'].replace('|','').casefold()).strip()
+    for number in range(1,passes+1):
+        if number==1:
+            cuts = windows(back,most=12.0,least=8.0) if model=='large-v3' else windows(back)
+            jobs = [(lo/SR,hi/SR) for lo,hi in cuts if hi-lo>=SR//4]
+        else:
+            pad = .5 if number==2 else 0
+            limit = min(12 if model=='large-v3' else 28, 28 if number==2 else 16)
+            jobs = [(max(0,ln['t']-pad),min(duration,ln['end']+pad)) for ln in rows if not resolved(ln)]
+            jobs = [(lo,hi) for lo,hi in jobs if .25<=hi-lo<=limit]
+        unique = []
+        for lo,hi in jobs:
+            key=(int(lo*SR),int(hi*SR))
+            if key in seen: continue
+            seen.add(key); unique.append((lo,hi))
+        def notify(done):
+            stage('backing',done,len(unique),track='bgo',**{'pass':number,'passTotal':passes,
+                'attempted':attempted,'resolved':sum(resolved(ln) for ln in rows),
+                'unresolved':sum(not resolved(ln) for ln in rows),'candidates':len(found)})
+        notify(0)
+        for done,(lo,hi) in enumerate(unique,1):
+            attempted+=1
+            try:
+                words = transcribe(back[int(lo*SR):int(hi*SR)],device,lang,model,'backing',asr=asr,report_progress=False)
+            except Exception as error:
+                if warnings is not None: warnings.append(f'Бэк, проход {number}, окно {lo:.2f}–{hi:.2f}: {type(error).__name__}: {error}')
+                words = []
+            words = [(w,a+lo,b+lo) for w,a,b in words if np.isfinite(a) and np.isfinite(b) and 0<=a<b<=hi-lo]
+            for candidate in backing_candidates(words,lines):
+                if not any(norm(candidate)==norm(c) and overlap(candidate,c) for c in found): found.append(candidate)
+            notify(done)
+    return found
+
+
 # ---- attacks in the vocal stem: spectral flux (same idea as the editor's magnet) ----
 def flux_onsets(x, sr=SR):
     n, hop = 512, sr // 100
@@ -546,11 +593,11 @@ def flux_onsets(x, sr=SR):
     return np.array(out)
 
 
-def snap_starts(project, onsets, win, shift=0.0):
+def snap_starts(project, onsets, win, shift=0.0, layers=('orig','bgo')):
     """auto word starts (g) move to the nearest attack within win s; then everything auto shifts by `shift` s"""
     if not len(onsets) and not shift: return
     for ln in project['lines']:
-        for layer in ('orig', 'bgo'):
+        for layer in layers:
             if (ln.get('approved') or {}).get(layer): continue
             for x in (ln.get('sync') or {}).get(layer) or []:
                 if not x or not x.get('g') or x.get('a') is None: continue
@@ -563,11 +610,11 @@ def snap_starts(project, onsets, win, shift=0.0):
 
 
 # ---- project ----
-def fill(project, aligned_for, force=False):
+def fill(project, aligned_for, force=False, layers=('orig', 'bgo')):
     """aligned_for(i, line, layer, text) -> [(a,b)] | None. Returns {layer: [abs start errors vs old hand marks]}"""
     errs = {'orig': [], 'bgo': []}
     for i, ln in enumerate(project['lines']):
-        for layer in ('orig', 'bgo'):
+        for layer in layers:
             text = layer_text(ln, layer); n = len(units(text))
             cur = (ln.get('sync') or {}).get(layer)
             if not needs_alignment(ln, layer, force): continue
@@ -581,11 +628,39 @@ def fill(project, aligned_for, force=False):
     return errs
 
 
+def timing_recovery(project, source, located, duration, align_for, passes, layers):
+    """Retry weak existing text only; returned timings remain outside project lines until review."""
+    candidates = []
+    for layer in layers:
+        projected = [{**ln, 'text':layer_text(ln,layer), 'sync':{'orig':(ln.get('sync') or {}).get(layer)}} for ln in source]
+        anchors = {i:window for i,window in (located or {}).items() if projected[i]['text'].strip()}
+        anchors.update(manual_line_windows(projected))
+        def eligible(i):
+            if not needs_alignment(source[i],layer): return False
+            text = layer_text(project['lines'][i],layer)
+            current = (project['lines'][i].get('sync') or {}).get(layer) or []
+            spans = [(w.get('a'),w.get('b'),w.get('c')) for w in current if w]
+            return len(spans)!=len(units(text)) or any(a is None or b is None or b<=a for a,b,c in spans) or not confident_spans(spans)
+        last_progress = {}
+        def progress(**event):
+            last_progress.update(event)
+            stage('recover',track=layer,**event)
+        recovered = recover_line_candidates(projected, anchors, duration,
+            lambda lo,hi,text:align_for(layer,lo,hi,text), units, eligible, passes=passes,
+            retry_rows=set(anchors), progress=progress)
+        if last_progress.get('unresolved'):
+            project.setdefault('warnings',[]).append(f"{layer}: после {passes} проходов требуют проверки строк: {last_progress['unresolved']}. Без надёжных опор или достаточной уверенности новые времена не применяются автоматически.")
+        for c in recovered:
+            candidates.append({'row':c['row'],'layer':layer,'line':{**source[c['row']], 'sync':{
+                layer:[{'a':w[0],'b':w[1],'g':1,**({'c':w[2]} if w[2] is not None else {})} for w in c['spans']]}}})
+    return candidates
 
-def untangle(project):
+
+
+def untangle(project, layers=('orig','bgo')):
     """Repair auto spans within each independent line/layer; hand and approved spans never move."""
     for ln in project['lines']:
-        for layer in ('orig', 'bgo'):
+        for layer in layers:
             if (ln.get('approved') or {}).get(layer): continue
             seq = [x for x in ((ln.get('sync') or {}).get(layer) or [])
                    if x and x.get('a') is not None and x.get('b') is not None]
@@ -604,10 +679,10 @@ def report(project):
     L, r, prev, d = project['lines'], {'overlaps': 0, 'short': 0, 'past_next_lrc': 0}, None, []
     for i, ln in enumerate(L):
         for layer in ('orig', 'bgo'):
-            s = (ln.get('sync') or {}).get(layer) or []
+            s = [x for x in (ln.get('sync') or {}).get(layer) or [] if x and x.get('a') is not None and x.get('b') is not None]
             r['overlaps'] += sum(int(s[k]['a'] < s[k - 1]['b'] - 0.002) for k in range(1, len(s)))
             r['short'] += sum(int(x['b'] - x['a'] < 0.08) for x in s)
-        s = (ln.get('sync') or {}).get('orig')
+        s = [x for x in (ln.get('sync') or {}).get('orig') or [] if x and x.get('a') is not None and x.get('b') is not None]
         if not s: continue
         r['overlaps'] += int(prev is not None and s[0]['a'] < prev - 0.05)
         r['past_next_lrc'] += int(i + 1 < len(L) and s[-1]['b'] > L[i + 1]['t'])
@@ -627,6 +702,7 @@ def main(argv=None):
     ap.add_argument('--no-separation', action='store_true', help='align on the mix as is (a cappella / tests)')
     ap.add_argument('--separate-only', action='store_true', help='extract vocals and return the unchanged project; no ASR or alignment')
     ap.add_argument('--vocal-file', help='existing local vocal stem; never run separation when supplied')
+    ap.add_argument('--stems-dir', help='shared audio-only stem cache, independent of pass count and operation')
     ap.add_argument('--no-karaoke', action='store_true', help='skip lead/backing split')
     ap.add_argument('--force', action='store_true', help='re-align hand-marked layers too and print error vs them')
     ap.add_argument('--json-progress', action='store_true', help='stdout: one JSON object per line (for the editor server)')
@@ -635,6 +711,9 @@ def main(argv=None):
     ap.add_argument('--locate-lines', action='store_true', help='find known lyrics in ASR before fine alignment; skip unsupported lines rather than guess')
     ap.add_argument('--asr', choices=list(WHISPER_MODELS), default='turbo', help='Whisper model for lyrics and backing recognition')
     ap.add_argument('--detect-back', action='store_true', help='recognize new backing phrases; return review candidates, do not insert them')
+    ap.add_argument('--detect-only', action='store_true', help='return backing review candidates without aligning or changing existing text/timings')
+    ap.add_argument('--passes', type=int, choices=[1,2,3], default=1, help='bounded recovery passes; default 1 retains legacy behavior')
+    ap.add_argument('--layers', choices=['both','orig','bgo'], default='both', help='existing text layers to synchronize')
     ap.add_argument('--song-lang', help='language of the song for --transcribe (ru, en…); default: detect')
     ap.add_argument('--aligner', choices=['w2v', 'mms'], default='w2v', help='w2v: wav2vec2 xlsr per language; mms: torchaudio MMS-FA (multilingual)')
     ap.add_argument('--bg-aligner', choices=['w2v', 'mms'], default='mms', help='aligner for backing vocals (default mms: bench.py median 416 -> 137 ms on «Пальма»)')
@@ -660,24 +739,28 @@ def run(a, emit):
     if 'lines' not in proj: raise ValueError('not a Spicy Translate project (no lines)')
     vocal_file = getattr(a, 'vocal_file', None)
     separate_only = bool(getattr(a, 'separate_only', False))
+    passes = getattr(a,'passes',1)
+    detect_only = bool(getattr(a,'detect_only',False))
+    layers = ('orig','bgo') if getattr(a,'layers','both')=='both' else (a.layers,)
+    work = os.path.abspath(getattr(a,'stems_dir',None) or os.path.splitext(a.out)[0] + '.stems')
     if vocal_file and not os.path.isfile(vocal_file): raise ValueError('vocal file does not exist')
     if separate_only:
         if a.no_separation: raise ValueError('--separate-only cannot use --no-separation')
         emit(plan=[] if vocal_file else ['demucs'])
-        work = os.path.abspath(os.path.splitext(a.out)[0] + '.stems')
         if vocal_file: vpath = os.path.abspath(vocal_file)
         else: _, _, vpath = separate(a.audio, work, dev, False, stage_emit, a.sep)
         # Preserve every project field, including empty lyrics, timings and review candidates.
         with open(a.out, 'w', encoding='utf-8') as f: json.dump(proj, f, ensure_ascii=False, indent=1)
         emit(done=True, device=dev_name(dev), out=os.path.abspath(a.out), vocals=vpath)
         return
-    tr = a.transcribe or not proj['lines']
-    locate = bool(getattr(a, 'locate_lines', False)) and not tr
+    if detect_only and (not a.detect_back or a.transcribe or not proj['lines']):
+        raise ValueError('--detect-only requires --detect-back and existing lyrics; cannot transcribe')
+    tr = not detect_only and (a.transcribe or not proj['lines'])
+    locate = (bool(getattr(a, 'locate_lines', False)) or passes>1) and not tr and not detect_only
     if a.detect_back and (a.no_separation or a.no_karaoke or vocal_file): raise ValueError('для поиска бэков нужно отдельное разделение вокала и бэка; готовая дорожка вокала его не содержит')
     karaoke = not a.no_karaoke and (not tr or a.detect_back)
-    source_lines = list(proj['lines'])
-    emit(plan=[s for s, on in (('demucs', not a.no_separation and not vocal_file), ('karaoke', not a.no_separation and karaoke and not vocal_file), ('transcribe', tr), ('locate', locate), ('recover', locate), ('backing', a.detect_back), ('align', True)) if on])
-    work = os.path.abspath(os.path.splitext(a.out)[0] + '.stems')
+    source_lines = copy.deepcopy(proj['lines'])
+    emit(plan=[s for s, on in (('demucs', not a.no_separation and not vocal_file), ('karaoke', not a.no_separation and karaoke and not vocal_file), ('transcribe', tr), ('locate', locate), ('recover', locate and passes==1 and 'orig' in layers), ('backing', a.detect_back), ('align', not detect_only), ('recover', passes>1 and not detect_only)) if on])
     if vocal_file: voc, back, vpath = decode(vocal_file)[0], None, os.path.abspath(vocal_file)
     elif a.no_separation: voc, back, vpath = decode(a.audio)[0], None, None
     else: voc, back, vpath = separate(a.audio, work, dev, karaoke, stage_emit, a.sep)
@@ -702,17 +785,24 @@ def run(a, emit):
             proj['backingCandidates'] = []
         else:
             # The separator leaks lead vocals; candidates stay outside lines[] until reviewed.
-            try: proj['backingCandidates'] = backing_candidates(transcribe(back, dev, a.song_lang, a.asr, 'backing'), source_lines)
+            try:
+                detection_warnings=[]
+                proj['backingCandidates'] = detect_backing_passes(back,source_lines,dev,a.song_lang,a.asr,passes,detection_warnings)
+                if detection_warnings: proj.setdefault('warnings',[]).extend(detection_warnings)
             except Exception as e:
                 proj.setdefault('warnings', []).append(f'Распознавание новых бэков не удалось: {type(e).__name__}: {e}')
                 proj['backingCandidates'] = []
-        stage('backing', 1, 1, candidates=len(proj['backingCandidates']))
+        if passes==1: stage('backing', 1, 1, candidates=len(proj['backingCandidates']))
+    if detect_only:
+        with open(a.out,'w',encoding='utf-8') as f: json.dump(proj,f,ensure_ascii=False,indent=1)
+        emit(done=True,device=dev_name(dev),out=os.path.abspath(a.out),vocals=vpath)
+        return
     al, total = Aligner(dev, a.model, a.aligner), len(proj['lines'])
     bal = al if a.bg_aligner == a.aligner else Aligner(dev, None, a.bg_aligner)  # backing vocals: its own model
     nonlocal_bal = [bal]
 
     proj.pop('alignmentCandidates', None)
-    if located is not None:
+    if located is not None and passes==1 and 'orig' in layers:
         stage('recover', 0, 1)
         recovered = recover_line_candidates(proj['lines'], located, len(voc) / SR,
             lambda lo, hi, text: al.align(voc, lo, hi, text, a.lang or lang_of(text)), units,
@@ -745,20 +835,34 @@ def run(a, emit):
                 print(f'backing aligner failed ({type(e).__name__}: {e}); using the lead one', file=sys.stderr); nonlocal_bal[0] = al
         return (nonlocal_bal[0] if layer == 'bgo' else al).align(*args)
 
-    errs = fill(proj, aligned_for, a.force)
+    errs = fill(proj, aligned_for, a.force, layers)
     if tr:  # lines Whisper made: their ends follow their (now precisely aligned) words
         for ln in proj['lines']:
             ws = [x for x in (ln.get('sync') or {}).get('orig') or [] if x and x.get('a') is not None]
             if ws: ln['t'], ln['end'] = ws[0]['a'], ws[-1]['b']
-    snap_starts(proj, flux_onsets(voc) if a.snap else np.zeros(0), a.snap, a.shift)
-    untangle(proj)
+    snap_starts(proj, flux_onsets(voc) if a.snap else np.zeros(0), a.snap, a.shift, layers)
+    untangle(proj,layers)
+    if passes>1:
+        def refine(layer,lo,hi,text):
+            src = back if layer=='bgo' and back is not None else voc
+            model = nonlocal_bal[0] if layer=='bgo' else al
+            try:
+                return model.align(src,lo,hi,text,a.lang or lang_of(text))
+            except Exception as error:
+                if layer=='bgo' and model is not al:
+                    nonlocal_bal[0]=al
+                    try: return al.align(src,lo,hi,text,a.lang or lang_of(text))
+                    except Exception as fallback_error: error=fallback_error
+                proj.setdefault('warnings',[]).append(f'{layer}: окно {lo:.2f}–{hi:.2f} не обработано: {type(error).__name__}: {error}')
+                return None
+        proj['alignmentCandidates'] = timing_recovery(proj,source_lines,located,len(voc)/SR,refine,passes,layers)
     print(file=sys.stderr)
     with open(a.out, 'w', encoding='utf-8') as f: json.dump(proj, f, ensure_ascii=False, indent=1)
     for layer, e in errs.items():
         if e: print(f'{layer}: {len(e)} words, start error median {np.median(e) * 1000:.0f} ms, p90 {np.percentile(e, 90) * 1000:.0f} ms, <=200ms {np.mean(np.array(e) <= 0.2) * 100:.0f}%')
     rep = report(proj)
     print('written', a.out, json.dumps(rep))
-    emit(stage='align', done=total, total=total)
+    if passes==1: emit(stage='align', done=total, total=total)
     # device: where it really ran (a GPU stage may have fallen back to the CPU)
     emit(done=True, device=dev_name(al.device), out=os.path.abspath(a.out), vocals=vpath, overlaps=rep['overlaps'])
 

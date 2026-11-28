@@ -56,7 +56,7 @@ test('load, F/G/H, join/syllables, export TTML', async ({ page }) => {
   expect(parseErr).toBe(0);
   const dl = page.waitForEvent('download');
   await page.locator('#btnDl').click(); if (await page.locator('#exportPreflight').isVisible()) await page.locator('#btnExportAnyway').click();
-  expect((await dl).suggestedFilename()).toBe('Nobody - Lanterns (ru).ttml');
+  expect((await dl).suggestedFilename()).toBe('Nobody - Lanterns.ttml');
 
   // autosave + live-link: the server sees the project
   await expect.poll(async () => (await (await page.request.get('/api/project')).json()).project?.meta?.title).toBe('Lanterns');

@@ -89,6 +89,22 @@ describe('line span', () => {
 });
 
 describe('auto fit', () => {
+  it('keeps lyric order and selection when fitting moves a phrase across another', () => {
+    const first: Line = { t: 0, end: 3, text: 'first', tr: '', sync: {orig:[{a:8,b:9}]} };
+    const second: Line = { t: 3, end: 6, text: 'second', tr: '', sync: {orig:[{a:1,b:2}]} };
+    const lines = [first, second];
+    expect(fitAndSort(lines, second, {a:0,b:0})).toEqual({moved:true,at:1});
+    expect(lines).toEqual([first, second]);
+    expect(lines.map(l => l.t)).toEqual([8,1]);
+  });
+  it('fits backing-only phrases without moving their lyric rows', () => {
+    const lead: Line = {t:3,end:5,text:'lead',tr:''};
+    const back: Line = {t:6,end:8,text:'',tr:'',bg:{text:'echo',tr:''},sync:{bgo:[{a:1,b:2}]}};
+    const lines = [lead,back];
+    expect(fitAndSort(lines, back)).toEqual({moved:true,at:1});
+    expect(lines).toEqual([lead,back]);
+    expect([back.t,back.end]).toEqual([1,2]);
+  });
   it('pads the span, and only lines with a fully timed track follow their words', () => {
     const a: Line = { t: 5, end: 9, text: 'раз два', tr: '', sync: { orig: [{ a: 6, b: 7 }, { a: 7, b: 8 }] } };
     const b: Line = { t: 1, end: 4, text: 'три четыре', tr: '', sync: { orig: [{ a: 2, b: 3 }, { a: null, b: null }] } };

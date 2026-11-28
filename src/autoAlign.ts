@@ -1,11 +1,11 @@
 // «Авто-тайминг»: the local server runs the experiments/auto-align prototype (Demucs + wav2vec2) on the track's audio;
 // word timings come back flagged auto (dashed), hand-marked words are never touched. Also brings the separated voice.
 import { alignmentSelection, mergeWordAlignment } from './core/index.ts';
-import { audioProgressPercent, audioStageFraction } from './core/audioProgress.ts';
+import { audioProgressDetail, audioProgressPercent, audioStageFraction } from './core/audioProgress.ts';
 import { S, emit, ls, toast } from './state.ts';
-import { alignOptions, type AlignOptions } from './core/autoAlign.ts';
+import { addBacking, alignmentCandidateKey, alignOptions, type AlignOptions, type AlignmentLayer } from './core/autoAlign.ts';
 import { checkServer } from './live.ts';
-import { scheduleSave } from './persist.ts';
+import { projectJSON, scheduleSave, snapshot } from './persist.ts';
 import { afterSyncChange, snap } from './sync.ts';
 
 import type { Line } from './core/index.ts';
@@ -18,7 +18,7 @@ export let modelOptions: AlignOptions = (() => { try { return { ...alignOptions(
 export function setModelOptions(value: Partial<AlignOptions>) { modelOptions = { ...alignOptions({ ...modelOptions, ...value }), detectBack: false }; ls.set('alignModels', JSON.stringify(modelOptions)); emit(); }
 export const STAGES: Record<string, string> = { check: 'проверяю сервер и кэш', upload: 'подключаю исходное аудио', cache: 'сохраняю аудио и готовлю результат', start: 'запуск', import: 'подключаю вокал', device: 'загружаю модели', demucs: 'выделяю голос', karaoke: 'делю голос и бэк', transcribe: 'распознаю текст', locate: 'ищу строки по аудио', recover: 'восстанавливаю пропущенные строки', backing: 'распознаю бэки', align: 'подгоняю слова' };
 export const stageFrac = (state = S.align) => audioStageFraction(state);
-export const alignLabel = () => { const a = S.align; if (!a) return ''; const f = stageFrac(); return `${STAGES[a.stage] || a.stage}${a.stage === 'align' && a.total ? ` ${a.done}/${a.total}` : f ? ` ${Math.round(f * 100)}%` : '…'}`; };
+export const alignLabel = () => { const a = S.align; if (!a) return ''; const detail = audioProgressDetail(a); return `${STAGES[a.stage] || a.stage}${detail ? ' · ' + detail : '…'}`; };
 /** overall progress of a run, 0..100, by the stages it will go through (plan from align.py) */
 export const alignPct = () => audioProgressPercent(S.align);
 /** «ещё ~1:20» from the time so far (once there is something to go by) */
@@ -34,24 +34,52 @@ export const selectedAlignLines = () => alignmentSelection(S.picked, W.multi, S.
 export function autoAlign(operation: AudioOperation = 'words') {
   return runAudioWorkflow(operation, { ...modelOptions, detectBack: false }, { openSetup: openAlignPanel, merge });
 }
+export function alignExistingBacking() {
+  return runAudioWorkflow('words', { ...modelOptions, detectBack: false }, { openSetup: openAlignPanel, merge }, true);
+}
 export function importVocals(file: File) { return importVocalFile(file, modelOptions.sep); }
-export function canApplyAlignmentCandidate(row: number) {
-  const draft = S.alignmentReview, candidate = draft?.candidates.find(c => c.row === row);
+export function canApplyAlignmentCandidate(row: number, layer: AlignmentLayer = 'orig') {
+  const draft = S.alignmentReview, candidate = draft?.candidates.find(c => c.row === row && c.layer === layer);
   return !!(draft && candidate && !S.align && S.audioBlob === draft.audio && session.generation === draft.generation
     && S.lines[row] && mergeWordAlignment(S.lines[row], candidate.line, draft.before[row], draft.replace));
 }
 export function closeAlignmentReview() { pause(); S.alignmentReview = null; emit(); }
-export function applyAlignmentCandidates(rows: number[]) {
+export function applyAlignmentCandidates(rows: (number | { row: number; layer: AlignmentLayer })[]) {
   const draft = S.alignmentReview; if (!draft) return;
-  const selected = draft.candidates.filter(c => rows.includes(c.row) && canApplyAlignmentCandidate(c.row));
+  const keys = new Set(rows.map(value => typeof value === 'number' ? alignmentCandidateKey(value) : alignmentCandidateKey(value.row, value.layer)));
+  const selected = draft.candidates.filter(c => keys.has(alignmentCandidateKey(c.row, c.layer)) && canApplyAlignmentCandidate(c.row, c.layer));
   if (!selected.length) return toast('Нет подходящих строк: проект или разметка изменились.', 'err');
-  const count = merge(selected.map(c => c.line), selected.map(c => c.row), draft.before, draft.replace);
+  const changes = new Map<number, Line>();
+  for (const candidate of selected) {
+    const current = changes.get(candidate.row) || S.lines[candidate.row];
+    const next = mergeWordAlignment(current, candidate.line, current, draft.replace);
+    if (next) changes.set(candidate.row, next);
+  }
+  if (!changes.size) return;
+  snap();
+  for (const [row, next] of changes) { S.lines[row] = next; draft.before[row] = structuredClone(next); }
+  afterSyncChange(true); scheduleSave();
   draft.candidates = draft.candidates.filter(c => !selected.includes(c));
   if (!draft.candidates.length) closeAlignmentReview(); else emit();
-  toast(`Восстановлены строки: ${count}. Ctrl+Z — отмена.`, 'ok');
+  toast(`Применены варианты дорожек: ${selected.length}. Ctrl+Z — отмена.`, 'ok');
 }
-/** Legacy review state cannot insert newly recognized backing phrases. */
-export function acceptBacking() { S.backingReview = null; emit(); toast('Используются только бэки, уже введённые внутри строк.'); }
+export function canAcceptBacking() {
+  const draft = S.backingReview;
+  return !!draft && !S.align && !S.busyAuto && !S.editDraft && S.audioBlob === draft.audio && session.generation === draft.generation && projectJSON() === draft.project;
+}
+export function closeBackingReview() { pause(); S.backingReview = null; emit(); }
+export async function acceptBacking() {
+  const draft = S.backingReview;
+  if (!draft || !canAcceptBacking()) return toast('Трек изменился. Найденные бэки не добавлены.', 'err');
+  const selected = draft.candidates.filter((_, i) => draft.picked.has(i));
+  if (!selected.length) return;
+  const next = addBacking(S.lines, selected), count = next.length - S.lines.length;
+  if (!count) { closeBackingReview(); return toast('Выбранные бэки уже есть в проекте.'); }
+  await snapshot('перед добавлением найденных бэков');
+  if (S.backingReview !== draft || !canAcceptBacking()) return toast('Трек изменился. Найденные бэки не добавлены.', 'err');
+  snap(); S.lines = next; afterSyncChange(true); scheduleSave(); closeBackingReview();
+  toast(`Добавлены бэки: ${count}. Проверь текст и тайминги на слух. Ctrl+Z — отмена.`, 'ok');
+}
 /** take auto timings for lines whose texts still match; anything marked by hand here stays as it is */
 function merge(res: Line[], only: number[] | null, before: Line[], replace = false) {
   const changes = S.lines.flatMap((line, i) => {

@@ -9,11 +9,12 @@ import { originalAudioKey, persistVoiceAudio } from './audioCache.ts';
 import { cacheVoiceAudio } from './audio.ts';
 import { buildVoicePeaks, drawWave, W } from './waveform/wave.ts';
 import { session } from './projectSession.ts';
-import { alignmentCandidates, alignmentSelection, prepareWordAlignment, wordAlignmentScope, type AlignOptions } from './core/autoAlign.ts';
+import { alignmentCandidates, alignmentSelection, backingCandidates, prepareWordAlignment, wordAlignmentScope, type AlignmentLayer, type AlignOptions } from './core/autoAlign.ts';
+import { advanceAudioProgress, readAudioProgress } from './core/audioProgress.ts';
 import type { Line } from './core/index.ts';
 import { downloadVocal } from './vocalDownload.ts';
 
-export type AudioOperation = 'separate' | 'words' | 'transcribe';
+export type AudioOperation = 'separate' | 'words' | 'transcribe' | 'backing';
 let workflow: { cancelled: boolean } | null = null;
 export function cancelAudioWorkflow() {
   if (workflow) workflow.cancelled = true;
@@ -44,17 +45,20 @@ async function attachVoice(original: Blob, vocal: Blob, current: () => boolean) 
   toast(saved ? 'Микс и голос сохранены для этого аудио. «Слушать» переключает звук.' : 'Голос готов, но браузер не сохранил аудиокэш. После закрытия может потребоваться загрузка заново.', saved ? 'ok' : 'err');
 }
 
-export async function runAudioWorkflow(operation: AudioOperation, options: AlignOptions, hooks: { openSetup: () => Promise<void>; merge: (lines: Line[], only: number[] | null, before: Line[], replace: boolean) => number }) {
-  if (S.align || S.setup || S.busyAuto || S.transcriptionReview || S.alignmentReview) return toast('Заверши текущую операцию или проверку результатов.', 'err');
+export async function runAudioWorkflow(operation: AudioOperation, options: AlignOptions, hooks: { openSetup: () => Promise<void>; merge: (lines: Line[], only: number[] | null, before: Line[], replace: boolean) => number }, backingOnly = false) {
+  if (S.align || S.setup || S.busyAuto || S.transcriptionReview || S.alignmentReview || S.backingReview) return toast('Заверши текущую операцию или проверку результатов.', 'err');
   if (!S.audioBlob) return toast('Сначала подключи исходный аудиофайл.', 'err');
   if (operation === 'words' && !S.lines.length) return toast('Сначала добавь текст или нажми «Получить текст». Выделить голос можно и без текста.', 'err');
   if (operation === 'transcribe' && S.lines.length) return toast('В треке уже есть текст. Получение текста не перезаписывает существующие строки.', 'err');
+  if (operation === 'backing' && !S.lines.length) return toast('Сначала добавь основной текст: он помогает отличать бэки от основного вокала.', 'err');
+  const layers: AlignmentLayer[] = backingOnly ? ['bgo'] : ['orig', 'bgo'];
+  const locate = options.locateLines || options.passes > 1;
   const only = operation === 'words' ? alignmentSelection(S.picked, W.multi, S.lines.length) : null;
   const source = capture(), sourceLines = S.lines, sourceProject = projectJSON(), begun = Date.now();
   const before = structuredClone(S.lines);
   let replace = false;
   if (operation === 'words') {
-    const scope = wordAlignmentScope(only ? only.map(i => before[i]) : before);
+    const scope = wordAlignmentScope(only ? only.map(i => before[i]) : before, layers);
     if (!scope.pending && scope.protectedLayers) {
       replace = await confirm(`Все исходные строки уже размечены или защищены (${scope.protectedLayers} дорожек). Поэтому обычная расстановка их пропускает.\nРасставить их заново, заменив прежние тайминги? Перевод не меняется. Перед запуском будет снимок; после применения доступна Ctrl+Z.`);
       if (!replace || !source.current() || projectJSON() !== sourceProject || S.align || S.busyAuto) return;
@@ -62,8 +66,8 @@ export async function runAudioWorkflow(operation: AudioOperation, options: Align
   }
   const token = { cancelled: false }; workflow = token;
   const active = () => source.current() && !token.cancelled;
-  let plan = operation === 'transcribe' ? ['upload', 'demucs', 'transcribe', 'align', 'cache'] : operation === 'separate' ? ['upload', 'demucs', 'cache'] : ['upload', ...(options.locateLines ? ['locate', 'recover'] : []), 'align', 'cache'];
-  const stage = (name: string) => { S.align = { stage: name, phase: name, done: 0, total: 0, device: '', plan, elapsed: Date.now() - begun }; emit(); };
+  let plan = operation === 'transcribe' ? ['upload', 'demucs', 'transcribe', 'align', 'cache'] : operation === 'separate' ? ['upload', 'demucs', 'cache'] : operation === 'backing' ? ['upload', 'demucs', 'karaoke', 'backing', 'cache'] : ['upload', ...(locate ? ['locate'] : []), ...(options.passes > 1 ? ['align', 'recover'] : [...(locate ? ['recover'] : []), 'align']), 'cache'];
+  const stage = (name: string) => { S.align = advanceAudioProgress(S.align, { stage: name, phase: name, done: 0, total: 0, device: '', plan, elapsed: Date.now() - begun }); emit(); };
   stage('check');
   try {
     if (!await checkServer() || !active()) return;
@@ -78,13 +82,14 @@ export async function runAudioWorkflow(operation: AudioOperation, options: Align
     if (operation === 'words') await snapshot('перед расстановкой слов');
     if (!active() || operation === 'words' && S.lines !== sourceLines) return;
     const project = JSON.parse(projectJSON());
-    if (operation === 'words') project.lines = prepareWordAlignment(before, replace, only);
+    if (operation === 'words') project.lines = prepareWordAlignment(before, replace, only, layers);
     const body = JSON.stringify(project);
     async function execute(step: AudioOperation) {
       if (!active()) return null;
       if (operation === 'transcribe' && (S.lines.length || projectJSON() !== sourceProject)) throw new Error('Проект изменился; получение текста остановлено.');
-      stage(step === 'separate' ? 'demucs' : step === 'transcribe' ? 'transcribe' : options.locateLines ? 'locate' : 'align');
-      const query = new URLSearchParams({ operation: step, audioKey: uploaded.key, sep: options.sep, asr: options.asr, aligner: options.aligner, locateLines: step === 'words' && options.locateLines ? '1' : '0', detectBack: '0', lang: S.meta.lang });
+      const phase = step === 'separate' ? 'demucs' : step === 'transcribe' ? 'transcribe' : step === 'backing' ? 'backing' : locate ? 'locate' : 'align';
+      stage(phase);
+      const query = new URLSearchParams({ operation: step, audioKey: uploaded.key, sep: options.sep, asr: options.asr, aligner: options.aligner, passes: String(options.passes), layers: backingOnly ? 'bgo' : 'both', locateLines: step === 'words' && locate ? '1' : '0', detectBack: step === 'backing' ? '1' : '0', lang: S.meta.lang });
       const started = await api('/api/align?' + query, { method: 'POST', body });
       try {
         for (;;) {
@@ -96,7 +101,11 @@ export async function runAudioWorkflow(operation: AudioOperation, options: Align
           if (started.runId && result.runId !== started.runId) throw new Error('Другой запуск заменил результат на сервере. Чужие данные не применены.');
           if (result.audioKey && result.audioKey !== uploaded.key) throw new Error('Сервер переключился на другое аудио; результат не применён.');
           if (result.running) {
-            S.align = { stage: result.stage || 'start', phase: step === 'separate' ? 'demucs' : step === 'transcribe' ? 'transcribe' : options.locateLines ? 'locate' : 'align', done: result.done || 0, total: result.total || 0, device: result.device || '', plan, sub: result.sub, subDone: result.subDone, subTotal: result.subTotal, bytes: result.bytes, elapsed: Date.now() - begun }; emit(); continue;
+            if (Array.isArray(result.plan) && (operation === 'words' || operation === 'backing')) {
+              const steps: string[] = result.plan.filter((s: unknown): s is string => typeof s === 'string' && s !== 'upload' && s !== 'cache');
+              plan = ['upload', ...new Set(steps), 'cache'];
+            }
+            S.align = advanceAudioProgress(S.align, { ...readAudioProgress(result), phase, device: typeof result.device === 'string' ? result.device : '', plan, sub: typeof result.sub === 'string' ? result.sub : undefined, elapsed: Date.now() - begun }); emit(); continue;
           }
           if (result.error) throw new Error(result.error);
           return result;
@@ -123,17 +132,25 @@ export async function runAudioWorkflow(operation: AudioOperation, options: Align
     }
     if (operation === 'words') {
       if (S.lines !== sourceLines || !result.result?.lines) throw new Error('Текст проекта изменился или сервер не вернул тайминги.');
-      const returned = result.result.lines as Line[];
+      const returned = (result.result.lines as Line[]).map(line => backingOnly ? { ...line, sync: { bgo: line.sync?.bgo } } : line);
       const count = hooks.merge(only ? only.map(i => returned[i]) : returned, only, before, replace);
-      const scope = wordAlignmentScope(only ? only.map(i => before[i]) : before);
+      const scope = wordAlignmentScope(only ? only.map(i => before[i]) : before, layers);
       wordSummary = count ? `Расставлены слова в строках: ${count}. Это черновик; Ctrl+Z — отмена.${!replace && scope.protectedLayers ? ` Защищённых дорожек пропущено: ${scope.protectedLayers}.` : ''}` : 'Ни одна строка не обновлена: результат совпадает с прежним, текст изменился или модель не нашла новые времена. Проверь защиту строк и режим «Сначала найти строки по аудио».';
       wordCount = count;
-      const candidates = alignmentCandidates(result.result.alignmentCandidates, before, only, replace);
+      const reviewBefore = structuredClone(S.lines);
+      const candidates = alignmentCandidates(result.result.alignmentCandidates, reviewBefore, only, replace).filter(c => layers.includes(c.layer));
       if (candidates.length) {
-        S.alignmentReview = { candidates, before, audio: source.original, generation: source.generation, replace };
+        S.alignmentReview = { candidates, before: reviewBefore, audio: source.original, generation: source.generation, replace };
         if (!count) wordSummary = 'Автоматически применённых изменений нет.';
         wordSummary += ` Предложено восстановление строк: ${candidates.length}; прослушай и выбери варианты в окне проверки.`;
       }
+    }
+    if (operation === 'backing') {
+      if (projectJSON() !== sourceProject) throw new Error('Проект изменился во время поиска. Новые бэки не добавлены.');
+      const candidates = backingCandidates(result.result?.backingCandidates);
+      if (candidates.length) S.backingReview = { candidates, picked: new Set(), audio: source.original, generation: source.generation, project: sourceProject };
+      else toast('Новых бэков для проверки не найдено. Текст и тайминги не изменены.');
+      emit();
     }
     if (result.vocals) {
       if (operation === 'separate' && result.vocalSource === 'htdemucs' && options.sep !== 'htdemucs') toast(`${options.sep === 'kim-vocal-2' ? 'Kim Vocal 2' : 'RoFormer'} не применён: доступен сохранённый вокал HTDemucs. Это другой разделитель.`, 'err');
@@ -143,7 +160,8 @@ export async function runAudioWorkflow(operation: AudioOperation, options: Align
     } else if (operation === 'separate') throw new Error('Сервер завершил выделение, но не вернул вокал.');
     if (wordSummary && active()) {
       const warnings: string[] = result.result.warnings || [];
-      if (only) wordSummary += ` Область: только выделенные строки (${only.map(i => i + 1).join(', ')}). ${options.locateLines ? 'Поиск по аудио учитывает всю песню и ручные опоры.' : 'Использованы текущие времена строк.'}`;
+      if (only) wordSummary += ` Область: только выделенные строки (${only.map(i => i + 1).join(', ')}). ${locate ? 'Поиск по аудио учитывает всю песню и ручные опоры.' : 'Использованы текущие времена строк.'}`;
+      if (backingOnly) wordSummary += ' Изменяются только тайминги введённых бэков; основной текст и его тайминги сохранены.';
       toast(wordSummary + (warnings.length ? ' ' + warnings.join(' ') : ''), wordCount && !warnings.length ? 'ok' : 'err');
     }
     if (draft && active()) {

@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import './styles.css';
 import './studioLayout.css';
+import './graphite.css';
 import { S, emit, ls, toast, type Page } from './state.ts';
 import { setVolume } from './audio.ts';
 import { buildPreview } from './preview.ts';

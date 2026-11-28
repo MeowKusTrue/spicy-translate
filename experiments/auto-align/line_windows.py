@@ -120,8 +120,12 @@ def recovery_groups(lines, located, duration, max_window=30):
             yield missing, context, lo, hi
 
 
-def recover_line_candidates(lines, located, duration, refine, unitize, eligible):
+def recover_line_candidates(lines, located, duration, refine, unitize, eligible, passes=1, progress=None, retry_rows=()):
     """Return review-only acoustic candidates. Never promotes them to trusted anchors."""
+    if type(passes) is not int or passes not in (1, 2, 3):
+        raise ValueError('passes must be 1, 2 or 3')
+    if passes > 1:
+        return _recover_passes(lines, located, duration, refine, unitize, eligible, passes, progress, retry_rows)
     candidates = []
     for missing, context, lo, hi in recovery_groups(lines, located, duration):
         targets = [i for i in missing if eligible(i)]
@@ -149,3 +153,83 @@ def recover_line_candidates(lines, located, duration, refine, unitize, eligible)
                 continue
             candidates.append({'row': i, 'spans': spans[i]})
     return candidates
+
+
+def confident_spans(spans):
+    """Conservative retry stop rule, not a calibrated probability of correct lyrics."""
+    scores = [w[2] if len(w) > 2 and w[2] is not None else 0 for w in spans]
+    return bool(scores and min(scores) >= .5 and sum(scores) / len(scores) >= .65)
+
+
+def _recover_passes(lines, located, duration, refine, unitize, eligible, passes, progress, retry_rows):
+    targets = {i for i in range(len(lines)) if eligible(i) and (i not in located or i in retry_rows)}
+    found, seen, attempted = {}, set(), 0
+    groups = list(recovery_groups(lines, located, duration))
+    valid_anchors = all(_valid(*pair) and pair[1] <= duration for pair in located.values())
+    valid_anchors = valid_anchors and all(located[a][1] <= located[b][0] for a,b in zip(sorted(located), sorted(located)[1:]))
+    def resolved(i): return i in found and confident_spans(found[i])
+    def notify(number, done, total):
+        if progress:
+            progress(**{'pass':number, 'passTotal':passes, 'done':done, 'total':total,
+                        'attempted':attempted, 'resolved':sum(resolved(i) for i in targets),
+                        'unresolved':sum(not resolved(i) for i in targets), 'candidates':len(found)})
+    for number in range(1, passes + 1):
+        jobs = []
+        if valid_anchors:
+            for missing, context, lo, hi in groups:
+                wanted = [i for i in missing if i in targets and not resolved(i)]
+                if not wanted: continue
+                left = max((i for i in located if i < missing[0]), default=None)
+                right = min((i for i in located if i > missing[-1]), default=None)
+                lower = located[left][1] if left is not None else 0
+                upper = located[right][0] if right is not None else duration
+                if number == 2:
+                    lo, hi = (located[left][0] if left is not None else 0), (located[right][1] if right is not None else duration)
+                elif number == 3:
+                    context, lo, hi = missing, lower, upper
+                jobs.append((wanted, context, lo, hi, lower, upper))
+            if number > 1:
+                for i in sorted(targets.intersection(located)):
+                    if resolved(i): continue
+                    a,b = located[i]
+                    # Re-crop a weak located row without moving its trusted occurrence.
+                    pad = .35 if number == 2 else 0
+                    left = max((j for j in located if j < i), default=None)
+                    right = min((j for j in located if j > i), default=None)
+                    lo = max(0, a-pad, located[left][1] if left is not None else 0)
+                    hi = min(duration, b+pad, located[right][0] if right is not None else duration)
+                    if .25 <= hi-lo <= 30: jobs.append(([i],[i],lo,hi,a,b))
+        unique = []
+        for wanted, context, lo, hi, lower, upper in jobs:
+            text = ' '.join(lines[i]['text'] for i in context)
+            key = (lo,hi,text)
+            if key in seen or not .25 <= hi-lo <= 30: continue
+            seen.add(key); unique.append((wanted,context,lo,hi,lower,upper,text))
+        notify(number,0,len(unique))
+        for done,(wanted,context,lo,hi,lower,upper,text) in enumerate(unique,1):
+            attempted += 1
+            counts = [len(unitize(lines[i]['text'])) for i in context]
+            got = refine(lo,hi,text)
+            if got and len(got) == sum(counts) and all(len(w)>=3 and _valid(w[0],w[1]) and lo<=w[0]<w[1]<=hi
+                and (w[2] is None or isinstance(w[2],Real) and not isinstance(w[2],bool) and math.isfinite(w[2]) and 0<=w[2]<=1) for w in got) \
+                and all(got[k][0]>=got[k-1][1]-.002 for k in range(1,len(got))):
+                offset, spans = 0, {}
+                for i,count in zip(context,counts): spans[i]=got[offset:offset+count]; offset+=count
+                context_ok = all(i in wanted or i not in located or spans[i] and abs(spans[i][0][0]-located[i][0])<=.75
+                                 and abs(spans[i][-1][1]-located[i][1])<=.75 for i in context)
+                if context_ok:
+                    for i in wanted:
+                        proposal = list(spans[i])
+                        manual = (lines[i].get('sync') or {}).get('orig') or []
+                        if len(manual)==len(proposal):
+                            for k,w in enumerate(manual):
+                                if w and not w.get('g') and _valid(w.get('a'),w.get('b')):
+                                    proposal[k]=(w['a'],w['b'],proposal[k][2])
+                        if not proposal or proposal[0][0]<lower-.002 or proposal[-1][1]>upper+.002: continue
+                        if any(proposal[k][0]<proposal[k-1][1]-.002 for k in range(1,len(proposal))): continue
+                        if any((j<i and other[-1][1]>proposal[0][0]+.002) or (j>i and proposal[-1][1]>other[0][0]+.002)
+                               for j,other in found.items() if j!=i): continue
+                        score = lambda ws: sum(w[2] or 0 for w in ws)/len(ws)
+                        if i not in found or score(proposal)>score(found[i]): found[i]=proposal
+            notify(number,done,len(unique))
+    return [{'row':i,'spans':found[i]} for i in sorted(found)]

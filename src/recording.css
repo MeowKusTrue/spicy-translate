@@ -1,0 +1,17 @@
+.recording-modal{color:var(--txt,#eee);background:var(--pop,#19191e);border:1px solid var(--line,#444);border-radius:14px;padding:20px;width:min(900px,95vw);max-height:92vh;overflow:auto}
+.recording-modal::backdrop{background:#000a}
+.recording-modal .recording-header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:16px;position:static;padding:0;border:0;background:transparent;backdrop-filter:none}
+.recording-modal h2{margin:0;font-size:20px}
+.recording-modal .recording-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,1fr);gap:24px}
+.recording-modal .recording-preview{display:flex;justify-content:center;align-items:center;min-width:0;background:var(--bg,#111);border-radius:8px;padding:12px}
+.recording-modal canvas{display:block;max-width:100%;max-height:65vh;object-fit:contain;width:auto;height:auto}
+.recording-modal .recording-controls{min-width:0}
+.recording-modal fieldset{border:1px solid var(--line,#444);border-radius:8px;padding:12px}
+.recording-modal label{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px}
+.recording-modal input{width:110px}
+.recording-modal .recording-formats{display:flex;gap:8px}
+.recording-modal button[aria-pressed=true]{outline:2px solid var(--acc,#c3a0eb);outline-offset:1px}
+.recording-modal .recording-output{display:grid;gap:12px;margin-top:16px;overflow-wrap:anywhere}
+.recording-modal video{display:block;width:100%;max-height:220px;background:#000}
+.recording-modal a{color:var(--acc,#c3a0eb)}
+@media(max-width:650px){.recording-modal .recording-body{grid-template-columns:1fr}.recording-modal canvas{max-height:38vh}}

@@ -1,0 +1,32 @@
+import { expect, test } from '@playwright/test';
+
+test('recording entry produces a playable clip with audio without changing lyrics or timings', async ({ page, request }) => {
+  const lines = [{ t: 0, end: 2, text: 'Свет у окна', tr: '', sync: { orig: [{ a: 0, b: .6 }, { a: .6, b: 1 }, { a: 1, b: 2 }] } }];
+  await request.put('/api/project?by=page', { data: { v: 1, meta: { title: 'Video test', artist: 'Sandbox', lang: 'ru', mode: 'original', md: [] }, lines } });
+  await page.addInitScript(() => localStorage.setItem('helpSeen', '1'));
+  await page.goto('/');
+  const rate = 8000, samples = rate * 2, wav = Buffer.alloc(44 + samples * 2);
+  wav.write('RIFF'); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28);
+  wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(samples * 2, 40);
+  for (let i = 0; i < samples; i++) wav.writeInt16LE(Math.round(Math.sin(i * Math.PI * 440 / rate) * 2000), 44 + i * 2);
+  await page.locator('#fileAudio').setInputFiles({ name: 'record.wav', mimeType: 'audio/wav', buffer: wav });
+  await page.locator('#nav-export').click();
+  await expect(page.locator('#btnRecordVideo')).toBeEnabled();
+  await page.locator('#btnPlay').click(); await expect(page.locator('#btnPlay')).toHaveText('❚❚');
+  await page.locator('#btnRecordVideo').click();
+  await expect(page.locator('#btnPlay')).toHaveText('▶');
+  const dialog = page.locator('.recording-modal'); await expect(dialog).toBeVisible();
+  await dialog.getByLabel('Конец, сек').fill('1');
+  await dialog.getByRole('button', { name: 'Начать запись', exact: true }).click();
+  const output = dialog.locator('video');
+  await expect(output).toBeVisible({ timeout: 20000 });
+  await expect.poll(() => output.evaluate((v: HTMLVideoElement) => [v.videoWidth, v.videoHeight])).toEqual([720, 1280]);
+  await output.evaluate((v: HTMLVideoElement) => { v.muted = true; return v.play(); });
+  await expect.poll(() => output.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(.05);
+  const download = page.waitForEvent('download'); await dialog.getByRole('link', { name: /Скачать/ }).click();
+  expect((await download).suggestedFilename()).toMatch(/^Video test\.(mp4|webm)$/);
+  await dialog.getByRole('button', { name: 'Закрыть запись' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect((await (await request.get('/api/project')).json()).project.lines).toEqual(lines);
+});

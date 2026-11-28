@@ -12,21 +12,22 @@ let pending: Promise<boolean> | null = null;
 const acceptedOverlaps = new Set<string>();
 const trackNames: Record<Layer,string> = { orig:'Оригинал', tr:'Перевод', bgo:'Бэк · оригинал', bg:'Бэк · перевод' };
 const issuesFor = (o: ExportOpts) => lintExport(o).filter(x => !x.ignoredKey || !acceptedOverlaps.has(x.ignoredKey));
-export function reviewExport(options: () => ExportOpts): Promise<boolean> {
+export function reviewExport(options: () => ExportOpts, mode: 'export' | 'check' = 'export'): Promise<boolean> {
   if (pending) return Promise.resolve(false);
-  if (!issuesFor(options()).length) return Promise.resolve(true);
+  if (mode === 'export' && !issuesFor(options()).length) return Promise.resolve(true);
   pending = new Promise<boolean>(resolve => {
     const dialog = document.createElement('dialog'); dialog.id = 'exportPreflight'; dialog.className = 'export-preflight';
     dialog.setAttribute('aria-labelledby', 'exportPreflightTitle');
-    const title = document.createElement('h2'); title.id = 'exportPreflightTitle'; title.textContent = 'Проверка перед экспортом';
+    const title = document.createElement('h2'); title.id = 'exportPreflightTitle'; title.textContent = mode === 'check' ? 'Проверка проекта' : 'Проверка перед экспортом';
     const hint = document.createElement('p'); hint.textContent = 'Выбери исправление или открой строку в редакторе. Каждое изменение отменяется через Ctrl+Z. Наложение голосов можно оставить, если оно задумано.';
     const summary = document.createElement('p'), list = document.createElement('div'), actions = document.createElement('div'); actions.className = 'row'; list.className = 'export-issue-list'; summary.setAttribute('aria-live','polite');
     const finish = (ok: boolean) => { dialog.close(); dialog.remove(); resolve(ok); };
-    const cancel = document.createElement('button'); cancel.textContent = 'Отмена'; cancel.onclick = () => finish(false);
+    const cancel = document.createElement('button'); cancel.textContent = mode === 'check' ? 'Закрыть' : 'Отмена'; cancel.onclick = () => finish(false);
     const save = document.createElement('button'); save.id = 'btnExportAnyway'; save.className = 'pri'; save.onclick = () => finish(true);
-    actions.append(cancel, save); dialog.append(title, hint, summary, list, actions);
+    actions.append(cancel); if (mode === 'export') actions.append(save); dialog.append(title, hint, summary, list, actions);
     const render = () => {
       const before = JSON.stringify(S.lines);
+      S.qa = lintExport(options()); emit();
       const issues = issuesFor(options()), errors = issues.filter(x => x.sev === 'err').length;
       summary.textContent = issues.length ? `Ошибок: ${errors}. Предупреждений: ${issues.length - errors}.` : 'Замечаний нет.';
       save.textContent = issues.length ? 'Экспортировать с замечаниями' : 'Экспортировать';
@@ -71,6 +72,7 @@ export function reviewExport(options: () => ExportOpts): Promise<boolean> {
         for (const plan of issue.fixes || (issue.fix ? [issue.fix] : [])) {
           const fix = document.createElement('button'); fix.type = 'button'; fix.className = 'sm'; fix.textContent = plan.label;
           fix.onclick = () => {
+            if (JSON.stringify(S.lines) !== before) { render(); return; }
             snap(); S.lines[issue.i] = plan.line; S.out = null;
             buildPreview(true); afterSyncChange(true, 0, false); emit(); render();
           }; buttons.append(fix);
