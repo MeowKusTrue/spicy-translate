@@ -23,8 +23,10 @@ test.beforeEach(async ({ page, request }) => {
 test('stored unreviewed model timings animate lead and backing without changing their spans', async ({ page, request }) => {
   await seek(page, 1.4);
   const lead = page.locator('#pl0>.w').first();
-  await expect(lead).not.toHaveAttribute('data-untimed', 'true');
-  await expect.poll(() => lead.locator('.lt').evaluate(e => parseFloat(e.style.getPropertyValue('--gp')))).toBeCloseTo(28, 0);
+  await expect(lead).not.toHaveAttribute('data-estimated', 'true');
+  // Spring presents a 1-second held syllable over 750 ms and eases its active letter.
+  const springFill = -20 + 60 * (1 - Math.cos(Math.PI * .4 / .75));
+  await expect.poll(() => lead.locator('.lt').evaluate(e => parseFloat(e.style.getPropertyValue('--gp')))).toBeCloseTo(springFill, 0);
   await seek(page, 7.4);
   const backing = page.locator('#pl0>.bg');
   await expect(backing).toHaveAttribute('data-state', 'act');
@@ -50,28 +52,33 @@ test('compact backing uses its own active window and exact word sweep', async ({
   await expect(word).toHaveCSS('background-image', 'none');
 });
 
-test('untimed backing stays static and compact with opposite alignment', async ({ page }) => {
+test('untimed backing animates as a draft and stays compact with opposite alignment', async ({ page }) => {
   await seek(page, 15);
   const bg = page.locator('#pl1>.bg');
-  await expect(bg.locator('.lt')).toHaveCount(0);
   await expect(bg.locator('.w')).toHaveCount(2);
   for (const word of await bg.locator('.w').all()) {
-    await expect(word).toHaveAttribute('data-untimed', 'true');
-    await expect(word).toHaveCSS('background-image', 'none');
-    await expect(word).toHaveCSS('scale', '1');
+    await expect(word).toHaveAttribute('data-estimated', 'true');
+    const glyph = await word.evaluate(el => {
+      const node = el.querySelector<HTMLElement>('.lt') || el as HTMLElement;
+      return { gradient: getComputedStyle(node).backgroundImage, fill: parseFloat(node.style.getPropertyValue('--gp')) };
+    });
+    expect(glyph.gradient).toContain('linear-gradient');
+    expect(Number.isFinite(glyph.fill)).toBe(true);
   }
   const edges = await bg.evaluate(e => ({ own: e.getBoundingClientRect().right, row: e.parentElement!.getBoundingClientRect().right }));
   expect(Math.abs(edges.own - edges.row)).toBeLessThan(1);
 });
 
-test('a genuinely long sung backing keeps its complete supplied duration', async ({ page, request }) => {
-  await seek(page, 26.8);
+test('Spring held-letter presentation settles early while backing retains its supplied duration', async ({ page, request }) => {
+  await seek(page, 26.5);
   const bg = page.locator('#pl2>.bg');
   await expect(bg).toHaveAttribute('data-state', 'act');
   const last = bg.locator('.lt').last();
-  // Last letter is 25.75–27.00: it must still be sweeping, not shortened by 250 ms.
+  // Original Spring's 250 ms presentation trim leaves the stored vocal envelope untouched.
   await expect.poll(() => last.evaluate(e => parseFloat(e.style.getPropertyValue('--gp')))).toBeGreaterThan(80);
   expect(await last.evaluate(e => parseFloat(e.style.getPropertyValue('--gp')))).toBeLessThan(100);
+  await seek(page, 26.8); await expect(bg).toHaveAttribute('data-state', 'act');
+  await expect.poll(() => last.evaluate(e => parseFloat(e.style.getPropertyValue('--gp')))).toBe(100);
   await seek(page, 27); await expect(bg).toHaveAttribute('data-state', 'sung');
   expect((await (await request.get('/api/project')).json()).project.lines[2].sync.bgo).toEqual([{ a: 22, b: 27 }]);
 });

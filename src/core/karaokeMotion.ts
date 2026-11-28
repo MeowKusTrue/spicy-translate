@@ -47,6 +47,21 @@ export function karaokeFill(progress: number) {
   return -20 + 120 * Math.max(0, Math.min(1, Number.isNaN(progress) ? 0 : progress));
 }
 
+/** Spring syllables expand away from their shared join; the middle part stays centred. */
+export function springSyllableOrigin(joinedBefore: boolean, joinedAfter: boolean, rtl = false) {
+  const origin = joinedBefore === joinedAfter ? .5 : joinedAfter ? 1 : 0;
+  return rtl ? 1 - origin : origin;
+}
+
+/** Only the presentation of emphasized syllables is trimmed; input timings stay untouched. */
+export function springEmphasisEnd(a: number, b: number) { return b - a >= 1 ? b - .25 : b; }
+
+/** Ordinary words fill linearly; the active Spring letter uses the upstream sine easing. */
+export function springLetterFill(progress: number) {
+  const p = Number.isNaN(progress) ? 0 : Math.max(0, Math.min(1, progress));
+  return -20 + 60 * (1 - Math.cos(Math.PI * p));
+}
+
 /** Damped spring, with a deterministic snap for paused and seek frames (dt = 0). */
 export class KaraokeSpring {
   v = 0; g: number; p: number; f: number; d: number;

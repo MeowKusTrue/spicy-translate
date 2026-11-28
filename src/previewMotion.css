@@ -1,0 +1,5 @@
+/* Spring glyph containers. Syllable anchors are set from the logical unit joins,
+   while .w stays a direct child for editor indexing and drag refreshes. */
+#lyrIn .pl .w.lg{display:inline-flex}
+#lyrIn .pl .w .lt{flex-shrink:0;transform-origin:50% 50%}
+#lyrIn .pl .w[data-estimated=true]{background-clip:text;-webkit-background-clip:text}

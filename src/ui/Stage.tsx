@@ -14,6 +14,9 @@ import { workspaceLayout } from './layout.ts';
 import { cancelPreviewEdit, PREVIEW_EDIT, editPreview, savePreviewEdit } from '../previewEdit.ts';
 import { openSyllableReview } from './SyllableReview.tsx';
 import { inspectorOpen, toggleInspector } from './WordInspector.tsx';
+import { editorReview } from '../core/editor.ts';
+import { previewStatus } from '../core/previewStatus.ts';
+import { nextPreviewReview } from '../previewActions.ts';
 
 // React must never re-render the lyrics container's children: preview.ts owns them.
 const Lyrics = memo(() => <div className="lyrics" id="lyr"><div className="lyrics-inner" id="lyrIn" /></div>);
@@ -70,6 +73,8 @@ export function Stage() {
   const key = trackKey();
   useEffect(() => { restoreCover(); restoreFolder(); }, [key]);
   const bg = S.coverBg && S.cover, studio = workspaceLayout() === 'studio';
+  const selected = S.sel && S.lines[S.sel.i], timing = selected ? previewStatus(selected, S.layer) : null;
+  const reviewCount = editorReview(S.lines, S.layer).length;
   const editSelected = () => {
     if (!savePreviewEdit() || !S.sel) return;
     const row = document.getElementById('pl' + S.sel.i); if (!row) return;
@@ -83,13 +88,17 @@ export function Stage() {
       <div className="ttl"><b id="pTitle">{S.meta.title || 'Превью'}</b><span id="pArtist">{S.lines.length || S.meta.artist ? S.meta.artist : 'Загрузи трек слева'}</span></div>
       <Settings />
     </div>
-    {studio ? <div className="stage-preview-label">ПРЕДПРОСМОТР · {S.sel ? `СТРОКА ${S.sel.i + 1}` : 'ВЫБЕРИ СТРОКУ СЛЕВА'}</div> : <div className="preview-edit-hint">Двойной клик по тексту или Enter на строке — править здесь</div>}
+    {studio ? <div className="stage-preview-label preview-workflow-status" id="previewWorkflowStatus" role="status" aria-live="polite">
+      <span>{S.sel ? `Строка ${S.sel.i + 1} · ${S.layer === 'bgo' || S.layer === 'bg' ? 'бэк' : 'основа'} · ${timing?.label || 'Выбери слово'}` : 'Нажми строку в превью или слева'}</span>
+      {timing?.hint && <small id="previewTimingHint">{timing.hint}</small>}
+    </div> : <div className="preview-edit-hint">Двойной клик по тексту или Enter на строке — править здесь</div>}
     <Lyrics />
     {studio && S.page === 'sync' && <div className="stage-context-actions">
       {PREVIEW_EDIT.active ? <><DraftAgentPicker /><small id="previewInlineHint">Границы | видны · Enter — сохранить · Tab — следующая строка · Esc — отменить</small><button className="sm" id="btnPreviewSave" onClick={savePreviewEdit}>Сохранить</button><button className="sm" id="btnPreviewCancel" onClick={cancelPreviewEdit}>Отмена</button></> : <>
       <AgentPicker ids={S.sel ? [S.sel.i] : []} label="Исполнитель строки" /><button className="sm" id="btnStageEditText" disabled={!S.sel || !!S.editDraft && S.editDraft.owner !== 'preview'} onClick={editSelected}>Править текст</button>
       <button className="sm" id="btnStageSyllables" disabled={!S.sel || !!S.editDraft} onClick={openSyllableReview}>По слогам</button>
       <button className="sm" id="btnStageExactTime" disabled={!S.sel || !!S.editDraft} aria-expanded={inspectorOpen()} onClick={toggleInspector}>Точное время</button>
+      <button className="sm" id="btnStageReviewNext" disabled={!reviewCount || !!S.editDraft} onClick={nextPreviewReview}>Следующее для проверки · {reviewCount}</button>
       </>}
     </div>}
     <div className="player">

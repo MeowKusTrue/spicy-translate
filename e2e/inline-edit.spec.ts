@@ -55,7 +55,7 @@ test('quick syllables affect only the chosen word and show live boundaries befor
   await page.locator('#syllableText').press('Enter'); await expect.poll(async () => (await project()).lines[0].text).toBe('тихое мор|е');
   expect((await project()).lines[0].sync.orig[0]).toEqual(fixture.lines[0].sync.orig[0]);
 });
-test('long-word fill advances left to right over the complete timed word, including the ending', async ({ page }) => {
+test('Spring long-word fill advances left to right and settles without altering word timing', async ({ page }) => {
   const seek = async (t: number) => { await page.locator('#seek').evaluate((el, t) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, String(t)); el.dispatchEvent(new Event('input', { bubbles: true })); }, t); };
   await seek(4.5); await expect(page.locator('#pl0')).toHaveClass(/act/);
   const letters = page.locator('#pl0>.w').nth(1).locator('.lt');
@@ -80,7 +80,13 @@ test('real audio, faster playback and pause keep lyric fill on the media clock',
     const a = (window as any).__testMedia as HTMLMediaElement;
     const letters = [...document.querySelectorAll<HTMLElement>('#pl0>.w:nth-of-type(2) .lt')];
     const fill = letters.reduce((n, e) => n + Math.max(0, Math.min(1, (parseFloat(e.style.getPropertyValue('--gp')) + 20) / 120)), 0) / letters.length;
-    return Math.abs(fill - Math.max(0, Math.min(1, (a.currentTime - 3) / 3)));
+    // Independent upstream Spring clock: 250 ms presentation trim, sine fill within each letter.
+    const step = 2.75 / letters.length;
+    const expected = letters.reduce((sum, _, k) => {
+      const p = Math.max(0, Math.min(1, (a.currentTime - 3 - k * step) / step));
+      return sum + (1 - Math.cos(Math.PI * p)) / 2;
+    }, 0) / letters.length;
+    return Math.abs(fill - expected);
   });
   await expect.poll(error).toBeLessThan(.025);
   await page.locator('#btnPlay').click();

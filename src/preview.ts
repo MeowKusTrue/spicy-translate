@@ -2,18 +2,20 @@
 // Reimplemented from how Spicy behaves (its code is AGPL; nothing is copied):
 // - Spring renderer scale, lift and glow targets follow media progress;
 //   the fill is a soft gradient sweeping left to right;
-// - a syllable that lasts ≥ 1 s is drawn letter by letter: the letters share its full timed duration
+// - a syllable that lasts ≥ 1 s is drawn letter by letter over Spring's presentation window;
 //   and the one being sung follows the Spring renderer's emphasis targets;
 // - a gap of ≥ 3 s between lines shows three breathing dots;
 // - lines not being sung are dimmed and blurred by their distance from the current one.
 // Built imperatively into #lyrIn (React owns only the container): per-frame painting must not go through React.
 import { karaokeMotion, liveLines, plainW, type Line, type TimedWord } from './core/index.ts';
-import { motionCurve as curve, karaokeFill, karaokeLetterMotion, KaraokeSpring as Spring } from './core/karaokeMotion.ts';
+import { motionCurve as curve, karaokeFill, karaokeLetterMotion, springSyllableOrigin, springEmphasisEnd, springLetterFill, KaraokeSpring as Spring } from './core/karaokeMotion.ts';
 import { backingPreview, previewWords, previewEnvelope } from './core/previewTiming.ts';
 import { currentPreviewLine, previewGaps } from './core/live.ts';
 import { S, displayLine, layerText, mainLayerFor } from './state.ts';
 import { audio, seekTo, subscribeSeek } from './audio.ts';
 import { PREVIEW_EDIT, editPreview } from './previewEdit.ts';
+import { choosePreviewWord } from './previewActions.ts';
+import './previewMotion.css';
 
 export const PV = { lastAct: -2 };
 const inner = () => document.getElementById('lyrIn');
@@ -31,7 +33,7 @@ type Springs = { s: Spring; y: Spring; g: Spring; o?: Spring };
 const dotSprings = (): Springs => ({ s: new Spring(0.75, 0.7, 0.6), y: new Spring(0, 1.25, 0.4), g: new Spring(0, 1, 0.5), o: new Spring(0.35, 1, 0.5) });
 const wordSprings = (): Springs => ({ s: new Spring(.95, .88, .64), y: new Spring(.01, 1.45, .4), g: new Spring(0, 1.18, .56) });
 interface Part { el: HTMLElement; a: number; b: number; sp?: Springs; c: Record<string, number> }
-interface Word extends Part { letters?: Part[]; dot?: boolean; real?: boolean }
+interface Word extends Part { letters?: Part[]; dot?: boolean; real?: boolean; animated?: boolean; emphasisEnd?: number }
 interface PLine { ref?: Line; el: HTMLElement; a: number; b: number; words: Word[]; i: number; dots?: boolean; gapBefore?: number; st?: string; backing?: { el: HTMLElement; a: number; b: number } }
 
 /** words of the main line + the small line under it (translation in bilingual mode, background vocals otherwise) */
@@ -72,15 +74,23 @@ function watchPlayback() {
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const span = (cls: string, text = '') => { const e = document.createElement('span'); e.className = cls; e.textContent = text; return e; };
 function mkWords(host: HTMLElement, arr: TimedWord[], out: Word[]) {
-  arr.forEach(w => {
+  arr.forEach((w, k) => {
     const txt = plainW(w.word), chars = [...txt], d = w.b - w.a;
+    const animated = Number.isFinite(w.a) && Number.isFinite(w.b) && d > 0;
+    const rtl = /[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(txt);
     let wd: Word;
-    if (w.real && d >= LETTER_MIN && chars.length) { // only supplied long syllables: letter by letter
-      const el = span('w lg'), b = w.b, step = (b - w.a) / chars.length;
-      wd = { el, a: w.a, b, c: {}, letters: chars.map((ch, k) => { const le = span('lt' + (ch.trim() ? '' : ' sp'), ch); el.appendChild(le); return { el: le, a: w.a + k * step, b: w.a + (k + 1) * step, c: {} }; }) };
+    if (animated && d >= LETTER_MIN && chars.length && !rtl) {
+      const el = span('w lg'), emphasisEnd = springEmphasisEnd(w.a, w.b), step = (emphasisEnd - w.a) / chars.length;
+      wd = { el, a: w.a, b: w.b, emphasisEnd, c: {}, letters: chars.map((ch, j) => { const le = span('lt' + (ch.trim() ? '' : ' sp'), ch); el.appendChild(le); return { el: le, a: w.a + j * step, b: w.a + (j + 1) * step, c: {} }; }) };
     } else wd = { el: span('w', txt), a: w.a, b: w.b, c: {} };
     wd.real = w.real;
-    if (!w.real) wd.el.dataset.untimed = 'true';
+    wd.animated = animated;
+    const before = k > 0 && arr[k - 1].sp === false, after = w.sp === false && k + 1 < arr.length;
+    wd.el.style.setProperty('transform-origin', `${springSyllableOrigin(before, after, rtl) * 100}% 50%`);
+    wd.el.dataset.unitIndex = String(k);
+    wd.el.dataset.join = !before && !after ? 'single' : !before ? 'first' : !after ? 'last' : 'middle';
+    if (!w.real) wd.el.dataset.estimated = 'true';
+    if (!animated) wd.el.dataset.untimed = 'true';
     host.appendChild(wd.el); out.push(wd);
     if (w.sp !== false) host.appendChild(document.createTextNode(' '));
   });
@@ -116,12 +126,20 @@ export function buildPreview(keepPos?: boolean) {
     let bg: PLine['backing'];
     if (wb) { const b = span('bg'); el.appendChild(b); mkWords(b, wb, words); if (backing) bg = { el: b, a: backing.a, b: backing.b }; }
     el.tabIndex = 0; el.title = 'Двойной клик или Enter — изменить текст прямо здесь';
-    el.onclick = () => { if (!PREVIEW_EDIT.active) seekTo(l.t); };
+    el.onclick = e => {
+      if (PREVIEW_EDIT.active) return;
+      const target = e.target as HTMLElement, bg = target.closest('.bg'), word = target.closest<HTMLElement>('.w');
+      const current = S.lines[i]; if (!current) return;
+      const layer = bg ? (S.meta.mode === 'bilingual' ? 'tr' : S.meta.mode !== 'original' && current.bg?.tr.trim() ? 'bg' : 'bgo') : mainLayerFor(i);
+      const k = word ? Number(word.dataset.unitIndex) : 0, words = lineWords(i);
+      const time = word ? (bg ? words.wb : words.wm)?.[k]?.a ?? current.t : current.t;
+      choosePreviewWord(i, layer, k, time);
+    };
     el.ondblclick = e => {
       e.preventDefault(); const bg = (e.target as HTMLElement).closest('.bg') as HTMLElement | null;
       const layer = bg ? (S.meta.mode === 'bilingual' ? 'tr' : S.meta.mode !== 'original' && l.bg?.tr.trim() ? 'bg' : 'bgo') : mainLayerFor(i);
-      const host = bg || el, word = (e.target as HTMLElement).closest('.w');
-      const wordIndex = word ? [...host.children].filter(node => node.classList.contains('w')).indexOf(word) : -1;
+      const host = bg || el, word = (e.target as HTMLElement).closest<HTMLElement>('.w');
+      const wordIndex = word ? Number(word.dataset.unitIndex) : -1;
       editPreview(i, host, layer, wordIndex >= 0 ? wordIndex : undefined);
     };
     el.onkeydown = e => { if (e.key === 'Enter' && e.target === el) { e.preventDefault(); editPreview(i, el); } };
@@ -195,7 +213,7 @@ function springs(p: Part, mk: () => Springs, s: number, y: number, g: number, o:
   return { s: p.sp.s.step(dt), y: p.sp.y.step(dt), g: p.sp.g.step(dt), o: p.sp.o ? p.sp.o.step(dt) : 1 };
 }
 function paintWord(w: Word, T: number, dt: number, fx: boolean) {
-  const st = stateOf(T, w.a, w.b), p = prog(T, w.a, w.b);
+  const st = stateOf(T, w.a, w.emphasisEnd ?? w.b), p = prog(T, w.a, w.emphasisEnd ?? w.b);
   if (w.dot) {
     const q = st === 1 ? p : st / 2;
     const v = fx ? springs(w, dotSprings, C.dScale(q), C.dLift(q), C.dGlow(q), C.dOp(q), dt) : { s: 1, y: 0, g: 0, o: C.dOp(q) };
@@ -204,18 +222,18 @@ function paintWord(w: Word, T: number, dt: number, fx: boolean) {
     put(w, '--gb', 4 + 6 * v.g, 0.5, px); put(w, '--go', v.g * 0.9, 0.01, num);
     return;
   }
-  const target = fx && w.real ? karaokeMotion(p) : { s: 1, y: 0, g: 0 };
-  const v = fx && w.real ? springs(w, wordSprings, target.s, target.y, target.g, undefined, dt) : target;
+  const target = fx && w.animated ? karaokeMotion(p) : { s: 1, y: 0, g: 0 };
+  const v = fx && w.animated ? springs(w, wordSprings, target.s, target.y, target.g, undefined, dt) : target;
   if (!fx) w.sp = undefined;
   put(w, 'scale', v.s, 1e-3, num); put(w, 'transform', v.y, 1e-4, lift);
   if (!w.letters) {
-    put(w, '--gp', !w.real ? -20 : karaokeFill(p), 0.05, pct);
+    put(w, '--gp', !w.animated ? -20 : karaokeFill(p), 0.05, pct);
     put(w, '--gb', 4 + 2 * v.g, 0.5, px); put(w, '--go', Math.min(v.g * 0.35, 1), 0.01, num);
     return;
   }
   w.letters.forEach((l, k) => {
     const lp = prog(T, l.a, l.b);
-    const gp = karaokeFill(lp);
+    const gp = springLetterFill(lp);
     const target = fx ? karaokeLetterMotion(p, k, w.letters!.length) : { s: 1, y: 0, g: 0 };
     const lv = fx ? springs(l, wordSprings, target.s, target.y, target.g, undefined, dt) : target;
     if (!fx) l.sp = undefined;

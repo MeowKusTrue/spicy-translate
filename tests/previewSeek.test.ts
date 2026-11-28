@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 
 vi.mock('../src/previewEdit.ts', () => ({ PREVIEW_EDIT: { active: false }, editPreview: vi.fn() }));
+vi.mock('../src/previewActions.ts', () => ({ choosePreviewWord: vi.fn() }));
 
 // A small deterministic DOM lets visibility and frame order be controlled without a browser timer.
 class Style {
@@ -173,4 +174,42 @@ it('rebuilds gap layout when an edge drag removes a real interlude', () => {
   preview.refreshPreviewLine(0); frame(8.5);
   expect(inner.children[0]).not.toBe(roots[0]);
   expect(inner.children[1].id).toBe('pl1'); // the old interlude before row 1 is gone
+});
+
+it('keeps direct unit children while giving joined syllables their Spring growth anchors', () => {
+  state.S.lines = [{ t:0,end:2,text:'ти|хо|е море',tr:'',sync:{orig:[{a:0,b:.3},{a:.3,b:.6},{a:.6,b:.9},{a:1,b:1.5}]}}];
+  preview.buildPreview(); frame(.2);
+  const units = ids.get('pl0')!.children.filter(n => n.classList.contains('w'));
+  expect(units).toHaveLength(4);
+  expect(units.map(n => n.style.getPropertyValue('transform-origin'))).toEqual(['100% 50%','50% 50%','0% 50%','50% 50%']);
+  expect(units.map(n => n.dataset.unitIndex)).toEqual(['0','1','2','3']);
+});
+
+it('animates a valid computed fallback even when its provenance remains real false', () => {
+  state.S.lines = [{t:0,end:2,text:'echo',tr:''}];
+  preview.buildPreview(); frame(.35);
+  const node = word(0);
+  expect(node.children).toHaveLength(4);
+  expect(node.dataset.untimed).toBeUndefined();
+  expect(node.dataset.estimated).toBe('true');
+  expect(node.children.some(n => parseFloat(n.style.getPropertyValue('--gp')) > -20)).toBe(true);
+});
+
+it('finishes the Spring letter presentation before source end without rewriting stored sync', () => {
+  state.S.lines = [{t:1,end:4,text:'echo',tr:'',sync:{orig:[{a:1,b:4}]}}];
+  preview.buildPreview(); frame(3.8);
+  for (const letter of word(0).children) expect(letter.style.getPropertyValue('--gp')).toBe('100.0%');
+  expect(state.S.lines[0].sync!.orig).toEqual([{a:1,b:4}]);
+});
+
+it('disabling effects keeps the Spring letter fill clock and removes scale, lift and glow', () => {
+  state.S.lines = [{t:1,end:3,text:'echo',tr:'',sync:{orig:[{a:1,b:3}]}}];
+  preview.buildPreview(); frame(1.109375); // first letter is a quarter through [1,1.4375]
+  const letter = word(0).children[0];
+  expect(letter.style.getPropertyValue('--gp')).toBe('-2.4%');
+  state.S.fx = false; frame(1.109375);
+  expect(letter.style.getPropertyValue('--gp')).toBe('-2.4%');
+  expect(letter.style.getPropertyValue('scale')).toBe('1.0000');
+  expect(letter.style.getPropertyValue('transform')).toContain('0.00000');
+  expect(letter.style.getPropertyValue('--go')).toBe('0.0000');
 });
