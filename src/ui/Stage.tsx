@@ -34,9 +34,10 @@ function Seg<T extends string | number>({ items, value, set }: { items: [T, stri
 
 function Settings() {
   const voff = S.voff || 0;
-  return <details className="menu stset">
+  return <details className="menu stset" id="previewSettings">
     <summary className="sbtn" title="Настройки превью и плеера">
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h10M19 6h1M4 12h3M12 12h8M4 18h12M20 18h0" /><circle cx="16.5" cy="6" r="2.2" /><circle cx="9.5" cy="12" r="2.2" /><circle cx="18" cy="18" r="2.2" /></svg>
+      <span>Настройки превью…</span>
     </summary>
     <div className="pop sets">
       <div className="sh">Звук</div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { previewWords, backingPreview } from '../src/core/previewTiming.ts';
+import { previewWords, backingPreview, previewEnvelope } from '../src/core/previewTiming.ts';
 import type { Line } from '../src/core/types.ts';
 
 describe('preview uses supplied timing, never a fabricated word spread', () => {
@@ -18,6 +18,23 @@ describe('preview uses supplied timing, never a fabricated word spread', () => {
   it('rejects invalid, reversed and stale timing arrays', () => {
     for (const sync of [[{ a: NaN, b: 4 }], [{ a: 4, b: Infinity }], [{ a: 4, b: 3 }], [{ a: 4, b: 4 }], [{ a: 1, b: 2 }, { a: 2, b: 3 }]])
       expect(previewWords('echo', sync, 0, 10)[0]).toEqual({ word: 'echo', sp: true, a: 0, b: 10, real: false });
+  });
+});
+
+describe('preview vocal window follows stored spans as exported to Spicy', () => {
+  it('uses the complete vocal envelope without extending it to stale row bounds', () => {
+    const words = previewWords('lead echo', [{a:2,b:3,g:1},{a:7,b:7.8,g:1}], 1, 12);
+    expect(previewEnvelope(words, 1, 12)).toEqual({a:2,b:7.8});
+    expect(words.map(w => [w.a,w.b])).toEqual([[2,3],[7,7.8]]);
+  });
+  it('includes every supplied overlap, even when unit timestamps cross document order', () => {
+    const words = previewWords('one two three', [{a:8,b:10},{a:2,b:11},{a:5,b:7}], 1, 20);
+    expect(previewEnvelope(words, 1, 20)).toEqual({a:2,b:11});
+  });
+  it('keeps the row fallback for missing timing, while retaining stored spans outside it', () => {
+    expect(previewEnvelope(previewWords('one two', [{a:0,b:15},{a:null,b:null}],1,12),1,12)).toEqual({a:0,b:15});
+    expect(previewEnvelope(previewWords('one two',undefined,1,12),1,12)).toEqual({a:1,b:12});
+    expect(previewEnvelope([],1,12)).toEqual({a:1,b:12});
   });
 });
 

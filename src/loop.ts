@@ -26,10 +26,12 @@ function frame() {
     const vw = viewWords(S.sel.i, S.layer).filter(x => x.a != null);
     if (vw.length) { const a = vw[0].a! - 0.4, b = vw[vw.length - 1].b! + 0.4; if (t > b || t < a - 1) seekTo(Math.max(0, a)); }
   }
-  // The expensive editor canvas gets 30 fps; lyric fill keeps the display's full frame rate.
+  // Following moves the scene at display cadence. Its audio raster is reused while scrolling.
+  // Free navigation and timing gestures retain the lower scene redraw rate.
   // Paused edits redraw from their event handlers, rather than burning every idle frame.
   const ms = performance.now();
-  if (S.dock && (S.playing || W.flash || W.drag || S.ver !== lastWaveVer || revision() !== lastRev || t !== lastWaveT || W.viewportDirty) && (!S.playing || W.viewportDirty || ms - lastWave >= 1000 / 30)) { lastWave = ms; drawWaveFrame(); lastWaveVer = S.ver; lastRev = revision(); lastWaveT = t; }
+  const following = S.playing && W.follow && !W.drag && !W.pend;
+  if (S.dock && (S.playing || W.flash || W.drag || S.ver !== lastWaveVer || revision() !== lastRev || t !== lastWaveT || W.viewportDirty) && (following || !S.playing || W.viewportDirty || ms - lastWave >= 1000 / 30)) { lastWave = ms; drawWaveFrame(); lastWaveVer = S.ver; lastRev = revision(); lastWaveT = t; }
   requestAnimationFrame(frame);
 }
 export function startLoop() { requestAnimationFrame(frame); }

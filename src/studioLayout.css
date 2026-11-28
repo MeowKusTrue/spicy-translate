@@ -99,7 +99,7 @@ html[data-layout="studio"] .workspace-menu > .pop {
   top: calc(100% + 6px);
   right: 0;
   left: auto;
-  z-index: 30;
+  z-index: 1;
   width: min(340px, calc(100vw - 24px));
   max-height: min(520px, 70dvh);
   overflow: auto;
@@ -349,7 +349,7 @@ html[data-layout="studio"] .stage-top { position: absolute; right: 14px; top: 10
 html[data-layout="studio"] .stage-top .ttl,
 html[data-layout="studio"] .stage-top .art { display: none; }
 html[data-layout="studio"] body.preview-drafting .stage-top { display: none; }
-html[data-layout="studio"] .stage-preview-label { padding: 18px 62px 10px 22px; }
+html[data-layout="studio"] .stage-preview-label { padding: 18px 190px 10px 22px; }
 html[data-layout="studio"] .stage-context-actions { justify-content: center; padding-bottom: 14px; gap: 8px; }
 html[data-layout="studio"] .stage-context-actions button { min-height: 34px; padding: 6px 12px; font-size: 12px; }
 html[data-layout="studio"] #studioPlaybackRate { width: 64px; min-height: 30px; font-size: 12px; padding: 4px 6px; }

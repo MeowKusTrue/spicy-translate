@@ -151,6 +151,10 @@ export const bandRows = () => coreBandRows(S.lines);
 let layoutVer = -1, layoutLayer: Layer | null = null;
 const raster = document.createElement('canvas');
 let rasterKey = '', rasterPeaks: Float32Array | null = null, rasterSpec: Spec | null = null;
+// The expensive audio layer covers two view widths. Continuous follow crops it each frame;
+// text and handles stay sharp and correctly anchored to the actual viewport.
+const audioRaster = document.createElement('canvas');
+let audioRasterKey = '', audioRasterStart = 0, audioRasterPeaks: Float32Array | null = null, audioRasterSpec: Spec | null = null;
 let watchingSeeks = false;
 export function drawWave() { renderWave(true); }
 export function drawWaveFrame() { renderWave(false); }
@@ -170,7 +174,10 @@ function renderWave(force: boolean) {
   if (!interacting) W.seekPending = false;
   drawRuler(w,dpr);
   const key = [S.ver, w,h,dpr,W.start,W.px,S.layer,S.sel?.i,S.sel?.k,[...S.picked].join(','),W.multi.map(q=>`${q.i}:${q.k}:${q.layer}`).join(','),S.waveView,S.waveVoice,LANES.m,LANES.b,LANES.l,TH.t,TH.a,TH.a2].join('/');
-  const canCache = !W.drag;
+  // A moving centered view cannot reuse a complete scene; avoid copying it only to discard it.
+  // The audio layer below is still cached independently across these frames.
+  const movingFollow = S.playing && W.follow && !interacting && W.start>0 && W.start<songLen()-w/W.px;
+  const canCache = !W.drag && !movingFollow;
   if (!force && canCache && key === rasterKey && raster.width === cv.width && raster.height === cv.height && rasterPeaks === wavePeaks() && rasterSpec === waveSpec()) {
     g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,cv.width,cv.height); g.drawImage(raster,0,0);
     g.setTransform(dpr,0,0,dpr,0,0); drawCursor(g,t,w,h); drawMini(t,w/W.px); publishViewport(); return;
@@ -188,18 +195,7 @@ function renderWave(force: boolean) {
   const t0 = W.start, t1 = t0 + w / W.px, X = (tt: number) => (tt - t0) * W.px;
   // a label starts at its block, or at the left edge when the block began off screen (zoomed in, it would be gone)
   const stick = (x: number) => Math.max(x, 0);
-  const mid = (G.wY + G.lY - 2) / 2, amp = (G.lY - 2 - G.wY) / 2 - 2;
-  // waveform
-  const PK = wavePeaks(), SP = S.waveView === 'spec' ? waveSpec() : null;
-  if (SP) drawSpec(g, SP, t0, t1, G.wY, G.lY - 2 - G.wY);
-  if (PK) { // over a spectrogram the waveform is only a faint outline
-    g.fillStyle = SP ? `rgba(${TH.t},.18)` : S.waveVoice && W.vpeaks ? `rgba(${TH.a2},.6)` : `rgba(${TH.a},.55)`;
-    for (let x = 0; x < w; x++) {
-      const a = Math.floor((t0 + x / W.px) * W.pps), b = Math.max(a + 1, Math.floor((t0 + (x + 1) / W.px) * W.pps));
-      let m = 0; for (let i = Math.max(0, a); i < b && i < PK.length; i++) if (PK[i] > m) m = PK[i];
-      const hh = Math.max(1, m * amp); if (SP) { g.fillRect(x, mid - hh, 1, 1); g.fillRect(x, mid + hh, 1, 1); } else g.fillRect(x, mid - hh, 1, hh * 2);
-    }
-  } else { g.fillStyle = `rgba(${TH.t},.25)`; g.font = '12px system-ui'; g.textBaseline = 'middle'; g.fillText('Загрузи аудио (♪ аудио) — тут появится волна', 14, mid); }
+  drawAudioLayer(g,t0,w,h,dpr);
   // song sections: colored blocks over the top of the wave
   for (const s of W.secs) {
     if (s.b < t0 || s.a > t1) continue;
@@ -306,6 +302,33 @@ function renderWave(force: boolean) {
   } else rasterKey = '';
   drawCursor(g,t,w,h); drawMini(t,w/W.px,force); publishViewport();
 }
+function drawAudioLayer(g: CanvasRenderingContext2D, start: number, width: number, height: number, dpr: number) {
+  const PK=wavePeaks(), SP=S.waveView==='spec'?waveSpec():null, G=W.G;
+  const mid=(G.wY+G.lY-2)/2, amp=(G.lY-2-G.wY)/2-2;
+  if (!PK && !SP) {
+    g.fillStyle=`rgba(${TH.t},.25)`; g.font='12px system-ui'; g.textBaseline='middle';
+    g.fillText('Загрузи аудио (♪ аудио) — тут появится волна',14,mid); return;
+  }
+  const key=[width,height,dpr,W.px,G.wY,G.lY,S.waveView,S.waveVoice,TH.t,TH.a,TH.a2].join('/');
+  if (key!==audioRasterKey || PK!==audioRasterPeaks || SP!==audioRasterSpec ||
+    start<audioRasterStart || start+width/W.px>audioRasterStart+2*width/W.px) {
+    audioRasterStart=Math.max(0,start-width/W.px*.5);
+    audioRaster.width=Math.round(width*2*dpr); audioRaster.height=Math.round(height*dpr);
+    const a=audioRaster.getContext('2d')!; a.setTransform(dpr,0,0,dpr,0,0);
+    if(SP)drawSpec(a,SP,audioRasterStart,audioRasterStart+2*width/W.px,G.wY,G.lY-2-G.wY);
+    if(PK) {
+      a.fillStyle=SP?`rgba(${TH.t},.18)`:S.waveVoice&&W.vpeaks?`rgba(${TH.a2},.6)`:`rgba(${TH.a},.55)`;
+      for(let x=0;x<width*2;x++) {
+        const from=Math.floor((audioRasterStart+x/W.px)*W.pps), to=Math.max(from+1,Math.floor((audioRasterStart+(x+1)/W.px)*W.pps));
+        let peak=0; for(let i=Math.max(0,from);i<to&&i<PK.length;i++)if(PK[i]>peak)peak=PK[i];
+        const hh=Math.max(1,peak*amp);
+        if(SP){a.fillRect(x,mid-hh,1,1);a.fillRect(x,mid+hh,1,1);}else a.fillRect(x,mid-hh,1,hh*2);
+      }
+    }
+    audioRasterKey=key; audioRasterPeaks=PK; audioRasterSpec=SP;
+  }
+  g.drawImage(audioRaster,(start-audioRasterStart)*W.px*dpr,0,width*dpr,height*dpr,0,0,width,height);
+}
 function drawCursor(g: CanvasRenderingContext2D, t: number, w: number, h: number) {
   const X = (tt: number) => (tt-W.start)*W.px, G = W.G;
   // playhead
@@ -335,9 +358,10 @@ function drawMini(t: number, view: number, force = false) {
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
   const g = cv.getContext('2d')!; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
   const D = songLen(), X = (s: number) => s / D * w;
-  const key = [S.ver,w,h,dpr,D,W.start,view,S.meta.mode,TH.t,TH.a,TH.a2].join('/');
+  const key = [S.ver,w,h,dpr,D,S.meta.mode,TH.t,TH.a,TH.a2].join('/');
   if (!force && key === miniKey && miniRaster.width === cv.width && miniRaster.height === cv.height) {
     g.setTransform(1,0,0,1,0,0); g.drawImage(miniRaster,0,0); g.setTransform(dpr,0,0,dpr,0,0);
+    drawMiniViewport(g,X,view,h);
     g.fillStyle = `rgb(${TH.t})`; g.fillRect(X(t),0,1.5,h); return;
   }
   g.fillStyle = `rgba(${TH.t},.05)`; g.fillRect(0, 0, w, h);
@@ -347,9 +371,13 @@ function drawMini(t: number, view: number, force = false) {
     g.fillRect(X(l.t), bgOnly ? h * .6 : 3, Math.max(1.5, X(l.end) - X(l.t) - 1), bgOnly ? h * .4 - 2 : h * .55 - 3);
   });
   for (const s of W.secs) { g.fillStyle = `rgba(${secColor(s.label)},.9)`; g.fillRect(X(s.a), h - 2, Math.max(2, X(s.b) - X(s.a) - 1), 2); }
-  g.strokeStyle = `rgba(${TH.t},.8)`; g.lineWidth = 1.5; g.strokeRect(X(W.start) + .75, .75, Math.max(4, X(view)) - 1.5, h - 1.5); g.lineWidth = 1;
   miniRaster.width = cv.width; miniRaster.height = cv.height; miniRaster.getContext('2d')!.drawImage(cv,0,0); miniKey = key;
+  drawMiniViewport(g,X,view,h);
   g.fillStyle = `rgb(${TH.t})`; g.fillRect(X(t), 0, 1.5, h);
+}
+function drawMiniViewport(g:CanvasRenderingContext2D,X:(time:number)=>number,view:number,height:number) {
+  g.strokeStyle=`rgba(${TH.t},.8)`;g.lineWidth=1.5;
+  g.strokeRect(X(W.start)+.75,.75,Math.max(4,X(view))-1.5,height-1.5);g.lineWidth=1;
 }
 
 let rulerKey='';
@@ -375,7 +403,7 @@ export function fitSelection(){
  if(!times.length)return;
  const v=fitTimeline(Math.min(...times.map(x=>x.a)),Math.max(...times.map(x=>x.b)),canvas()?.clientWidth||800,songLen());navigateTimeline(v.start,v.px);
 }
-export function centerPlayhead(){navigateTimeline(now()-(canvas()?.clientWidth||800)/W.px*.4,W.px,false);W.follow=true;requestWaveRender();}
+export function centerPlayhead(){W.follow=true;navigateTimeline(now()-(canvas()?.clientWidth||800)/W.px*.5,W.px,false);}
 export function toggleFollow(){W.follow=!W.follow;if(W.follow)centerPlayhead();requestWaveRender();}
 
 export function centerOnSel() {

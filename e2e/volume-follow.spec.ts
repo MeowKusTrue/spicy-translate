@@ -48,10 +48,12 @@ test('paused seeks follow, manual scrolling stays free, and the final view is bo
 test('holding a pending waveform gesture freezes follow until release', async ({ page }) => {
   const cv = (await page.locator('#wave').boundingBox())!;
   await page.locator('#seek').fill((Math.floor((cv.width / 140 * .8 - 1) * 20) / 20).toFixed(2));
+  await expect.poll(() => page.locator('#timelinePan').inputValue().then(Number)).toBeGreaterThan(0);
   await page.locator('#btnPlay').click();
   await page.mouse.move(cv.x + cv.width * .5, cv.y + cv.height * .65); await page.mouse.down();
+  const heldStart=await page.locator('#timelinePan').inputValue();
   await page.waitForTimeout(1400);
-  await expect(page.locator('#timelinePan')).toHaveValue('0');
+  await expect(page.locator('#timelinePan')).toHaveValue(heldStart);
   await page.mouse.move(cv.x + cv.width * .5 + 30, cv.y + cv.height * .65); await page.mouse.up();
   await expect(page.locator('#timelineFollow')).toHaveAttribute('aria-pressed', 'false');
   await page.locator('#btnPlay').click();

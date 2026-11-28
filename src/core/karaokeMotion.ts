@@ -27,6 +27,21 @@ export function karaokeMotion(progress: number, letter = false) {
   return { s: (letter ? letterScale : scale)(p), y: (letter ? letterLift : lift)(p), g: glow(p) };
 }
 
+/** Spring emphasis is a wave within the word: the active letter leads, earlier
+ * letters trail it, upcoming letters wait at rest. This changes motion only;
+ * fill and stored word/letter windows remain on their own media timestamps.
+ */
+export function karaokeLetterMotion(wordProgress: number, index: number, count: number) {
+  if (wordProgress >= 1) return { s: 1, y: 0, g: 0 };
+  const rest = { s: .95, y: .01, g: 0 };
+  if (!(wordProgress > 0) || count <= 0) return rest;
+  const position = wordProgress * count, current = Math.floor(position);
+  if (index > current) return rest;
+  const lead = karaokeMotion(position - current, true), behind = current - index;
+  const share = 1 / (1 + behind ** 2.8);
+  return { s: rest.s + (lead.s - rest.s) * share, y: rest.y + (lead.y - rest.y) * share, g: lead.g / (1 + .9 * behind) };
+}
+
 /** Fill is media position, not an eased animation: averaging letters must preserve word progress. */
 export function karaokeFill(progress: number) {
   return -20 + 120 * Math.max(0, Math.min(1, Number.isNaN(progress) ? 0 : progress));

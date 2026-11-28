@@ -14,9 +14,8 @@ export function timelineView(start:number, scale:number, width:number, duration:
 export function followTimeline(start:number, scale:number, width:number, duration:number, time:number,
  state:{following:boolean;playing:boolean;seeking:boolean;interacting:boolean}) {
  const view=timelineView(start,scale,width,duration), span=Math.max(1,width)/view.px;
- if(state.following && !state.interacting && (state.playing || state.seeking) &&
-   (time<view.start || time>view.start+span*.8)) {
-  return timelineView(time-span*.25,view.px,width,duration);
+ if(state.following && !state.interacting && (state.playing || state.seeking)) {
+  return timelineView(time-span*.5,view.px,width,duration);
  }
  return view;
 }

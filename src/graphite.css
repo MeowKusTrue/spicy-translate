@@ -65,7 +65,7 @@ html[data-layout="studio"] .studio-nav .nav button i { background: transparent; 
 html[data-layout="studio"] .studio-nav .nav button em { background: transparent; border: 0; color: var(--mut); }
 html[data-layout="studio"] .graphite-automation { display: inline-flex; align-items: center; gap: 8px; flex: none; background: transparent; border-color: var(--line); font-size: 12px; padding: 5px 10px; min-height: 30px; }
 html[data-layout="studio"] .graphite-automation svg { width: 15px; height: 15px; color: var(--acc); }
-html[data-layout="studio"] .workspace-menu > summary { border-color: transparent; background: transparent; color: var(--mut); }
+html[data-layout="studio"] .workspace-menu > summary { border-color: transparent; background: transparent; color: var(--txt); }
 html[data-layout="studio"] .editor-quickbar { padding: 6px 20px; gap: 5px; background: var(--bg); }
 html[data-layout="studio"] .editor-quickbar button { min-height: 30px; border-radius: 3px; }
 html[data-layout="studio"] .graphite-view-picker { display: inline-flex; gap: 2px; padding-right: 13px; margin-right: 5px; border-right: 1px solid var(--line); }
@@ -180,4 +180,21 @@ html[data-layout="studio"] .timeline-word-actions button { border-color: var(--l
   html[data-layout="studio"] main.graphite-workspace .compact-lines .lines { overflow: auto; }
   html[data-layout="studio"] .montage-dock .timeline-navigation { padding: 0 5px; }
   html[data-layout="studio"] .graphite-view-picker { border-right: 0; }
+}
+
+/* Open navigation menus sit above editor tools (35), below modal dialogs (60).
+ * Raise their owning stacking context; a child popover cannot escape it. */
+.studio-nav:has(.workspace-menu[open]) { z-index: 36; }
+.editor-toolbar:has(#timingSettings[open]) { z-index: 35; }
+.studio-nav .workspace-menu > .pop { max-width: calc(100vw - 24px); max-height: 70dvh; overflow-y: auto; }
+.stage .stset > summary.sbtn { width: auto; border-radius: 6px; display: flex; gap: 7px; padding: 6px 10px; white-space: nowrap; font-size: 12px; }
+.stage .stset[open] > summary.sbtn { transform: none; }
+.stage .stage-top:has(.stset[open]) { z-index: 4; }
+/* The tools panel scrolls; keep its settings outside that clipping rectangle. */
+.editor-toolbar #timingSettings > .pop.gear {
+  position: fixed; top: calc(var(--studioChromeH, 103px) + var(--editorToolbarH, 44px) + 8px) !important;
+  bottom: auto; left: auto; right: 16px;
+  width: min(360px, calc(100vw - 32px));
+  max-height: calc(100dvh - var(--studioChromeH, 103px) - var(--editorToolbarH, 44px) - 24px);
+  overflow-y: auto;
 }

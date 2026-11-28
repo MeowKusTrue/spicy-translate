@@ -6,21 +6,35 @@ import { followTimeline } from '../src/core/viewport.ts';
 describe('timeline follow', () => {
  const active = { following: true, playing: true, seeking: false, interacting: false };
  it('follows playback in both directions and bounds the view at the song end', () => {
-  expect(followTimeline(0,100,800,60,9,active).start).toBe(7);
-  expect(followTimeline(20,100,800,60,5,active).start).toBe(3);
+  expect(followTimeline(0,100,800,60,9,active).start).toBe(5);
+  expect(followTimeline(20,100,800,60,5,active).start).toBe(1);
   expect(followTimeline(50,100,800,60,59,active).start).toBe(52);
  });
  it('reveals explicit paused seeks, but leaves an idle paused viewport alone', () => {
-  expect(followTimeline(0,100,800,60,30,{...active,playing:false,seeking:true}).start).toBe(28);
+  expect(followTimeline(0,100,800,60,30,{...active,playing:false,seeking:true}).start).toBe(26);
   expect(followTimeline(0,100,800,60,30,{...active,playing:false}).start).toBe(0);
  });
  it('respects manual navigation and freezes the viewport throughout pointer gestures', () => {
   expect(followTimeline(0,100,800,60,30,{...active,following:false,seeking:true}).start).toBe(0);
   expect(followTimeline(0,100,800,60,30,{...active,interacting:true,seeking:true}).start).toBe(0);
  });
- it('does not move for visible playback or create blank time in a full-song view', () => {
+ it('keeps an already centered frame and avoids blank time in a full-song view', () => {
   expect(followTimeline(10,100,800,60,14,active).start).toBe(10);
   expect(followTimeline(0,800/60,800,60,59,active).start).toBe(0);
+ });
+ it('keeps the interior playhead exactly centered on every frame, with no edge threshold or frame-rate dependence', () => {
+  for (const rate of [.5,1,2]) for (const fps of [30,60,144]) {
+   let start=0;
+   for(let frame=0;frame<fps;frame++) {
+    const time=20+frame/fps*rate;
+    const view=followTimeline(start,140,900,120,time,active); start=view.start;
+    expect((time-start)*view.px).toBeCloseTo(450,8);
+   }
+  }
+ });
+ it('bounds the first and final half-window without adding empty time', () => {
+  expect(followTimeline(20,100,800,60,1,active).start).toBe(0);
+  expect(followTimeline(20,100,800,60,59,active).start).toBe(52);
  });
 });
 describe('timeline navigation',()=>{

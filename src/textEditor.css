@@ -1,0 +1,56 @@
+/* Appearance only: every editor and gutter row shares one exact, non-wrapping rhythm. */
+html[data-layout="studio"] main.page-text {
+  display: block;
+  grid-template-columns: none;
+}
+
+.textab-wrap .text-appearance {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin: 12px 0;
+}
+.textab-wrap .text-size-control,
+.textab-wrap .text-align-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.textab-wrap .text-size-control label { color: var(--mut); font-size: 13px; }
+.textab-wrap .text-size-control input[type="range"] { width: 120px; min-width: 60px; margin: 0; padding: 0; accent-color: var(--acc); }
+.textab-wrap .text-size-control output { min-width: 5ch; font-size: 13px; font-variant-numeric: tabular-nums; }
+.textab-wrap .text-appearance button { min-height: 32px; }
+.textab-wrap .textab {
+  min-width: 0;
+  width: 100%;
+  height: clamp(360px, calc(100dvh - 320px), 1200px);
+}
+.textab-wrap .textab textarea {
+  min-width: 0;
+  padding: 12px clamp(12px, 3vw, 72px);
+  font-family: inherit;
+  font-size: var(--text-editor-size);
+  line-height: var(--text-editor-row-height);
+  text-align: center;
+  caret-color: var(--acc);
+  tab-size: 4;
+}
+.textab-wrap[data-text-align="left"] .textab textarea { text-align: left; }
+.textab-wrap .textab .gut {
+  padding-top: 12px;
+  padding-bottom: 12px;
+  font-size: clamp(11px, calc(var(--text-editor-size) * .55), 16px);
+  line-height: var(--text-editor-row-height);
+  font-variant-numeric: tabular-nums;
+}
+.textab-wrap .textab .gut div { height: var(--text-editor-row-height); }
+.textab-wrap .textab textarea::selection { background: color-mix(in srgb, var(--acc) 28%, transparent); }
+.textab-wrap .text-appearance :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+
+@media (max-width: 600px) {
+  .textab-wrap .text-appearance { gap: 10px; }
+  .textab-wrap .text-size-control { flex-wrap: wrap; }
+  .textab-wrap .text-size-control input[type="range"] { width: 90px; }
+  .textab-wrap .textab textarea { padding-inline: 12px; }
+}

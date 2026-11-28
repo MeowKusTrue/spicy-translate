@@ -96,7 +96,16 @@ test('long-song preview skips invisible glyphs and records frame budget', async 
   const frames = await page.evaluate(() => new Promise<number[]>(resolve => { const values: number[] = []; let last = performance.now(); function frame(t: number) { values.push(t - last); last = t; if (values.length === 60) resolve(values.slice(2)); else requestAnimationFrame(frame); } requestAnimationFrame(frame); }));
   const sorted = frames.sort((a, b) => a - b), report = { lines: 180, words: 1440, medianMs: sorted[Math.floor(sorted.length / 2)], p95Ms: sorted[Math.floor(sorted.length * .95)] };
   await info.attach('preview-frame-budget.json', { body: JSON.stringify(report), contentType: 'application/json' });
-  await expect(page.locator('#pl179>.w').first()).not.toHaveAttribute('style');
+  // Seeks reconcile hidden glyphs once, so revisiting them cannot reveal stale poses.
+  // During continuous playback an offscreen, inactive row must still receive no writes.
+  const hiddenWrites = await page.locator('#pl179').evaluate(el => new Promise<number>(resolve => {
+    let writes = 0, frames = 0;
+    const observer = new MutationObserver(records => { writes += records.length; });
+    observer.observe(el, { attributes: true, attributeFilter: ['style'], subtree: true });
+    const frame = () => { if (++frames < 20) requestAnimationFrame(frame); else { observer.disconnect(); resolve(writes); } };
+    requestAnimationFrame(frame);
+  }));
+  expect(hiddenWrites).toBe(0);
   await expect(page.locator('#pl0>.w').first()).toHaveAttribute('style', /--gp/);
   console.log('Preview frame budget:', JSON.stringify(report));
 });

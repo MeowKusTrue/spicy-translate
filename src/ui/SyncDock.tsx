@@ -129,7 +129,7 @@ function TimelineSelection() {
 
 export function EditorToolbar() {
   const ref = useRef<HTMLDivElement>(null);
-  const [simple, setSimple] = useState(() => ls.get('simpleEditor', '0') === '1');
+  const simple = ls.get('simpleEditor', '0') === '1';
   const [view, setView] = useState(() => ls.get('graphiteView', 'text') === 'preview' ? 'preview' : 'text');
   const studio = workspaceLayout() === 'studio', tools = commandsShown(), minimal = studio ? !tools : simple;
   useEffect(() => { document.documentElement.dataset.editorTools = tools ? 'open' : 'closed'; }, [tools]);
@@ -144,7 +144,7 @@ export function EditorToolbar() {
     document.addEventListener('pointerdown', outside); document.addEventListener('keydown', escape);
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
   }, [studio, tools]);
-  const changeLayout = () => { const next = !simple; setSimple(next); ls.set('simpleEditor', next ? '1' : '0'); };
+  const changeLayout = () => { ls.set('simpleEditor', simple ? '0' : '1'); emit(); };
   useEffect(() => { const el = ref.current; if (!el) return; const resize = () => { document.documentElement.style.setProperty('--editorToolbarH', el.getBoundingClientRect().height + 'px'); drawWave(); }; const o = new ResizeObserver(resize); o.observe(el); resize(); return () => o.disconnect(); }, []);
   const progress = layerProgress(S.lines, S.layer), inspect = inspectorOpen(), width = () => document.getElementById('wave')?.clientWidth || 800;
   return <div id="editorToolbar" className="editor-toolbar" ref={ref} hidden={S.page !== 'sync'}>
@@ -160,7 +160,7 @@ export function EditorToolbar() {
       <button id="btnToggleLines" className="sm" aria-pressed={linesShown()} onClick={toggleLines}>Строки</button>
       <button id="btnToggleTimeline" className="sm" aria-pressed={timelineShown()} onClick={toggleTimeline}>Таймлайн</button>
       <button hidden={minimal} id="btnQuickProperties" className="sm" aria-pressed={inspect} onClick={toggleInspector}>Свойства</button>
-      <button hidden={!studio && simple} id="btnEditorCommands" className="sm" aria-expanded={tools} aria-controls="editorCommands" onClick={toggleCommands}>{studio ? 'Инструменты' : 'Команды ▾'}</button>
+      <button hidden={!studio && simple} id="btnEditorCommands" className="sm" aria-expanded={tools} aria-controls="editorCommands" onClick={toggleCommands}>{studio ? 'Инструменты и настройки…' : 'Команды и настройки ▾'}</button>
       <span className="tseg" title="Что размечаем: перевод или оригинал (T)">
         <button className={isTr(S.layer) ? 'on' : ''} id="segTr" onClick={() => setLayer(mkLayer(isBg(S.layer), true))}>Перевод</button>
         <button className={isTr(S.layer) ? '' : 'on'} id="segOrig" onClick={() => setLayer(mkLayer(isBg(S.layer), false))}>Оригинал</button>
@@ -188,8 +188,8 @@ export function EditorToolbar() {
       <small className="stat" id="syncStat">{progress.total ? `Тайминги дорожки: ${progress.done}/${progress.total}` : 'На этой дорожке нет текста'}</small>
       <button className={'sm inspector-toggle' + (inspect ? ' on' : '')} id="btnWordInspector" aria-controls="wordInspector" aria-expanded={inspect} onClick={toggleInspector}>Свойства</button>
       <button className="sm" id="btnEditorFocus" aria-pressed={document.body.classList.contains('editor-focus')} title="Развернуть редактор на всё окно" onClick={toggleEditorFocus}>{document.body.classList.contains('editor-focus') ? 'Обычный вид' : 'Фокус'}</button>
-      <details className="menu">
-        <summary className="btn sm" title="Настройки разметки">⚙</summary>
+      <details className="menu" id="timingSettings">
+        <summary className="btn sm" title="Настройки разметки">Настройки разметки…</summary>
         <div className="pop gear">
           <label className="opt"><span>Реакция, мс<small>вычитается из момента нажатия</small></span><input type="number" id="lat" defaultValue={S.lat} step="10" min="0" max="500" onChange={e => { S.lat = +e.target.value || 0; ls.set('lat', e.target.value); }} /></label>
           <label className="opt"><span>Магнит <kbd>N</kbd><small>края прилипают при перетаскивании</small></span><input type="checkbox" id="snapChk" checked={S.snap} onChange={e => setSnap(e.target.checked)} /></label>

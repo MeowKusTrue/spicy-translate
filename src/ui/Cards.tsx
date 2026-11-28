@@ -3,7 +3,7 @@ import { openAgentMenu } from '../agentMenu.ts';
 import { isApp } from '../desktop.ts';
 // Left column: 1 search/load, 2 translation + line editor, 3 export + QA.
 import { mmss, plainW, stopLine, wordList } from '../core/index.ts';
-import { S, doubtful, emit, lineState, mainLayerFor, status } from '../state.ts';
+import { S, doubtful, emit, lineState, ls, mainLayerFor, status } from '../state.ts';
 import { seekTo, hasVoiceAudio } from '../audio.ts';
 import { buildPreview } from '../preview.ts';
 import { idbPut, listRecentProjects, newEmptyProject, loadProject, restoreSnap, scheduleSave, snapshot, trackKey } from '../persist.ts';
@@ -335,7 +335,17 @@ function FindBox() {
 /** «Текст» tab: the whole song, original and translation side by side, row = line, (…) = background vocals */
 function TextTab() {
   const [view, setView] = useState<'orig' | 'tr' | 'both'>(S.meta.mode === 'original' ? 'orig' : 'both');
+  const [fontSize, setFontSize] = useState(() => {
+    const saved = Number(ls.get('textEditorSize', '22'));
+    return Number.isFinite(saved) ? Math.max(16, Math.min(32, Math.round(saved))) : 22;
+  });
+  const [alignment, setAlignment] = useState<'left' | 'center'>(() => ls.get('textEditorAlign') === 'left' ? 'left' : 'center');
   const refs = { g: useRef<HTMLDivElement>(null), o: useRef<HTMLTextAreaElement>(null), t: useRef<HTMLTextAreaElement>(null) };
+  const resizeText = (size: number) => { const next = Math.max(16, Math.min(32, size)); setFontSize(next); ls.set('textEditorSize', next); };
+  const alignText = (value: 'left' | 'center') => { setAlignment(value); ls.set('textEditorAlign', value); };
+  const keepCaret = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (document.activeElement === refs.o.current || document.activeElement === refs.t.current) e.preventDefault();
+  };
   const f = S.full; if (!f) return null;
   const { o, t, map } = fullRows(), n = Math.max(o.length, t.length, 1), hasT = t.some(Boolean), bad = hasT && t.length !== o.length;
   const added = map.filter(m => m < 0).length, removed = S.lines.length - map.filter(m => m >= 0).length;
@@ -346,13 +356,25 @@ function TextTab() {
     if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); applyFull(); }
     else if (e.key.toLowerCase() === 'z' && !f.dirty) { e.preventDefault(); e.stopPropagation(); e.shiftKey ? doRedo() : doUndo(); }
   };
-  return <div className="textab-wrap" onKeyDown={key}>
+  return <div className="textab-wrap" onKeyDown={key} data-text-align={alignment} style={{ '--text-editor-size': `${fontSize}px`, '--text-editor-row-height': `${Math.round(fontSize * 1.65)}px` } as CSSProperties}>
     <div className="row" style={{ marginBottom: 8, flexWrap: 'wrap' }}>
       <button className="pri sm" id="btnFullApply" disabled={!f.dirty} title="Ctrl+Enter" onClick={applyFull}>Применить</button>
       <button className="sm" id="btnFullReset" disabled={!f.dirty} onClick={resetFull}>Сбросить</button>
       <span role="group" aria-label="Поля текстового редактора">{([['orig','Оригинал'],['tr','Перевод'],['both','Рядом']] as const).map(([value,label]) => <button key={value} className="sm" aria-pressed={view===value} onClick={() => setView(value)}>{label}</button>)}</span>
       <small className={'hint' + (bad ? ' err' : '')} id="fullStat" style={{ margin: 0 }}>{bad ? `оригинал ${o.length} строк, перевод ${t.length} — выровняй столбцы`
         : f.dirty ? `не применено${added ? ` · новых строк ${added}` : ''}${removed ? ` · удалится ${removed}` : ''}` : 'строка = строка песни · (в скобках) = бэк · | = граница слога'}</small>
+    </div>
+    <div className="text-appearance" role="group" aria-label="Вид текста">
+      <div className="text-size-control">
+        <label htmlFor="textEditorSize">Размер текста</label>
+        <button type="button" className="sm" id="btnTextSmaller" aria-label="Уменьшить размер текста" disabled={fontSize <= 16} onMouseDown={keepCaret} onClick={() => resizeText(fontSize - 1)}>A−</button>
+        <input id="textEditorSize" type="range" min="16" max="32" step="1" value={fontSize} onChange={e => resizeText(Number(e.target.value))} />
+        <button type="button" className="sm" id="btnTextLarger" aria-label="Увеличить размер текста" disabled={fontSize >= 32} onMouseDown={keepCaret} onClick={() => resizeText(fontSize + 1)}>A+</button>
+        <output id="textEditorSizeValue" htmlFor="textEditorSize">{fontSize} px</output>
+      </div>
+      <div className="text-align-control" role="group" aria-label="Выравнивание текста">
+        {([['left','Слева'],['center','По центру']] as const).map(([value,label]) => <button type="button" key={value} id={value === 'left' ? 'btnTextAlignLeft' : 'btnTextAlignCenter'} className="sm" aria-pressed={alignment === value} onMouseDown={keepCaret} onClick={() => alignText(value)}>{label}</button>)}
+      </div>
     </div>
     <p className="hint">Переносы строк сохраняют времена слов, если порядок текста прежний. При разделении самого слова его время делится только между новыми частями. Ctrl+Enter — применить, Ctrl+Z после применения — отменить.</p>
     <div className={'textab' + (view !== 'both' ? ' textab-single' : '')}>

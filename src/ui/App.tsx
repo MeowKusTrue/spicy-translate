@@ -1,4 +1,4 @@
-import { S, useS } from '../state.ts';
+import { S, emit, ls, useS } from '../state.ts';
 import { PAGES, setPage } from '../hotkeys.ts';
 import { MetaModal } from './MetaModal.tsx';
 import { AudioCard, ExportCard, HistoryCard, LinesCard, Next, SearchCard, TextCard, TranslateCard } from './Cards.tsx';
@@ -12,7 +12,7 @@ import { TranscriptionReview } from './TranscriptionReview.tsx';
 import { AlignmentReview } from './AlignmentReview.tsx';
 import { isApp, winClose, winMax, winMin } from '../desktop.ts';
 import { stopLine } from '../core/index.ts';
-import { ModePicker, linesShown } from './Studio.tsx';
+import { ModePicker, commandsShown, linesShown, toggleCommands } from './Studio.tsx';
 import { doRedo, doUndo } from '../sync.ts';
 import { openAlignPanel } from '../autoAlign.ts';
 import { SidebarResize } from './SidebarResize.tsx';
@@ -64,6 +64,22 @@ export function App() {
   useS();
   const studio = workspaceLayout() === 'studio';
   const changeLayout = () => { if (!savePreviewEdit()) return; setWorkspaceLayout(studio ? 'classic' : 'studio'); };
+  const showSettings = (target: 'previewSettings' | 'timingSettings') => {
+    const menu = document.getElementById('workspaceSettings') as HTMLDetailsElement | null;
+    if (menu) menu.open = false;
+    if (target === 'timingSettings' || S.page === 'text') {
+      setPage('sync');
+      if (S.page !== 'sync') return; // Navigation can be blocked by an active edit draft.
+    }
+    if (target === 'timingSettings') {
+      ls.set('simpleEditor', '0');
+      if (!commandsShown()) toggleCommands(); else emit();
+    }
+    requestAnimationFrame(() => {
+      const settings = document.getElementById(target) as HTMLDetailsElement | null;
+      if (settings) { settings.open = true; settings.querySelector('summary')?.focus(); }
+    });
+  };
   return <>
     <header className="studio-header" data-tauri-drag-region={isApp || undefined}>
       <div className="logo" data-tauri-drag-region={isApp || undefined}>{studio ? <StudioIcon kind="wave" /> : 'S'}</div>
@@ -80,7 +96,21 @@ export function App() {
       <button className="pri sm" id="btnStudioExport" onClick={() => setPage('export')}>{studio ? 'Проверить и экспортировать' : 'Экспорт TTML'}</button>
       {isApp && <WinButtons />}
     </header>
-    <div className="studio-nav"><Nav />{studio ? <><button className="sm graphite-automation" id="btnStudioModels" onClick={openAlignPanel}><StudioIcon kind="wave" />Авто-тайминг</button><details className="menu workspace-menu"><summary className="btn sm">{S.meta.mode === 'original' ? 'Оригинал' : S.meta.mode === 'translation' ? 'Перевод' : 'Два языка'} · Настройки</summary><div className="pop"><small>Что попадёт в TTML</small><ModePicker />{S.live && <small>{S.live.msg}</small>}<button className="sm" onClick={openPalette}>Все действия · Ctrl+K</button></div></details></> : <><button className="sm" id="btnStudioModels" onClick={openAlignPanel}>Автоматизация</button><div className="studio-mode"><small>Задача проекта</small><ModePicker /></div></>}</div>
+    <div className="studio-nav"><Nav />
+      <button className={'sm' + (studio ? ' graphite-automation' : '')} id="btnStudioModels" onClick={openAlignPanel}>{studio && <StudioIcon kind="wave" />}{studio ? 'Авто-тайминг' : 'Автоматизация'}</button>
+      {!studio && <div className="studio-mode"><small>Задача проекта</small><ModePicker /></div>}
+      <details className="menu workspace-menu" id="workspaceSettings">
+        <summary className="btn sm" id="btnWorkspaceSettings">Настройки…{studio && ` · ${S.meta.mode === 'original' ? 'Оригинал' : S.meta.mode === 'translation' ? 'Перевод' : 'Два языка'}`}</summary>
+        <div className="pop">
+          {studio && <><small>Что попадёт в TTML</small><ModePicker /></>}
+          <button className="sm" onClick={() => showSettings('previewSettings')}>Настройки превью и звука…</button>
+          <button className="sm" onClick={() => showSettings('timingSettings')}>Настройки разметки…</button>
+          <button className="sm" onClick={() => { S.metaEd = true; emit(); }}>Метаданные песни…</button>
+          {S.live && <small>{S.live.msg}</small>}
+          <button className="sm" onClick={openPalette}>Все действия · Ctrl+K</button>
+        </div>
+      </details>
+    </div>
     <EditorToolbar />
     <main className={'page-' + S.page + (studio && S.page === 'sync' ? ' graphite-workspace' : '') + (S.page === 'sync' && !linesShown() ? ' studio-hide-lines' : '')}>
       <div className="col" key={S.page}>{S.align && S.page !== 'sync' && S.page !== 'track' && <AudioProgress location="audio" />}<Page /></div>

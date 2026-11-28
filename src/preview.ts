@@ -8,11 +8,11 @@
 // - lines not being sung are dimmed and blurred by their distance from the current one.
 // Built imperatively into #lyrIn (React owns only the container): per-frame painting must not go through React.
 import { karaokeMotion, liveLines, plainW, type Line, type TimedWord } from './core/index.ts';
-import { motionCurve as curve, karaokeFill, KaraokeSpring as Spring } from './core/karaokeMotion.ts';
-import { backingPreview, previewWords } from './core/previewTiming.ts';
+import { motionCurve as curve, karaokeFill, karaokeLetterMotion, KaraokeSpring as Spring } from './core/karaokeMotion.ts';
+import { backingPreview, previewWords, previewEnvelope } from './core/previewTiming.ts';
 import { currentPreviewLine, previewGaps } from './core/live.ts';
 import { S, displayLine, layerText, mainLayerFor } from './state.ts';
-import { seekTo } from './audio.ts';
+import { audio, seekTo, subscribeSeek } from './audio.ts';
 import { PREVIEW_EDIT, editPreview } from './previewEdit.ts';
 
 export const PV = { lastAct: -2 };
@@ -32,7 +32,7 @@ const dotSprings = (): Springs => ({ s: new Spring(0.75, 0.7, 0.6), y: new Sprin
 const wordSprings = (): Springs => ({ s: new Spring(.95, .88, .64), y: new Spring(.01, 1.45, .4), g: new Spring(0, 1.18, .56) });
 interface Part { el: HTMLElement; a: number; b: number; sp?: Springs; c: Record<string, number> }
 interface Word extends Part { letters?: Part[]; dot?: boolean; real?: boolean }
-interface PLine { ref?: Line; el: HTMLElement; a: number; b: number; words: Word[]; i: number; dots?: boolean; st?: string; backing?: { el: HTMLElement; a: number; b: number } }
+interface PLine { ref?: Line; el: HTMLElement; a: number; b: number; words: Word[]; i: number; dots?: boolean; gapBefore?: number; st?: string; backing?: { el: HTMLElement; a: number; b: number } }
 
 /** words of the main line + the small line under it (translation in bilingual mode, background vocals otherwise) */
 function lineWords(i: number) {
@@ -49,7 +49,26 @@ function lineWords(i: number) {
 let LINES: PLine[] = [], dirty = false;
 const dirtyRows = new Set<number>();
 let visibility: IntersectionObserver | null = null;
+let layout: ResizeObserver | null = null;
 const visible = new Set<Element>();
+const entering = new Set<Element>();
+let seekPending = true, watchingPlayback = false;
+/** A transport discontinuity invalidates motion and user-scroll hold, independently of focus. */
+export function resetPreviewMotion() {
+  seekPending = true;
+  PV.lastAct = -2;
+  SCR.manual = 0; SCR.until = 0;
+  lastBlur = '';
+}
+function watchPlayback() {
+  if (watchingPlayback) return;
+  watchingPlayback = true;
+  subscribeSeek(resetPreviewMotion);
+  // Direct media seeks and source restoration do not necessarily pass through seekTo().
+  audio.addEventListener('seeking', resetPreviewMotion);
+  audio.addEventListener('seeked', resetPreviewMotion);
+  audio.addEventListener('loadedmetadata', resetPreviewMotion);
+}
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const span = (cls: string, text = '') => { const e = document.createElement('span'); e.className = cls; e.textContent = text; return e; };
 function mkWords(host: HTMLElement, arr: TimedWord[], out: Word[]) {
@@ -66,26 +85,31 @@ function mkWords(host: HTMLElement, arr: TimedWord[], out: Word[]) {
     if (w.sp !== false) host.appendChild(document.createTextNode(' '));
   });
 }
-function mkDots(a: number, b: number, agent: string): PLine {
+function dotTimes(a: number, b: number) {
+  const T = b - a, ends = [a + T / 3 - DOT_PAD / 3, a + 2 * T / 3 - 2 * DOT_PAD / 3, b - DOT_PAD];
+  return ends.map((end, k) => ({ a: k ? ends[k - 1] : a, b: end }));
+}
+function mkDots(a: number, b: number, agent: string, gapBefore: number): PLine {
   const el = document.createElement('div'); el.className = 'pl dots'; el.dataset.agent = agent;
   const g = document.createElement('div'); g.className = 'dg'; el.appendChild(g);
-  const T = b - a, ends = [a + T / 3 - DOT_PAD / 3, a + 2 * T / 3 - 2 * DOT_PAD / 3, b - DOT_PAD];
-  const words: Word[] = ends.map((e, k) => { const d = span('dot', '•'); g.appendChild(d); return { el: d, a: k ? ends[k - 1] : a, b: e, c: {}, dot: true }; });
-  el.onclick = () => seekTo(a);
-  return { el, a, b, words, i: -1, dots: true };
+  const words: Word[] = dotTimes(a, b).map(time => { const d = span('dot', '•'); g.appendChild(d); return { el: d, ...time, c: {}, dot: true }; });
+  const line: PLine = { el, a, b, words, i: -1, dots: true, gapBefore };
+  el.onclick = () => seekTo(line.a);
+  return line;
 }
 export function buildPreview(keepPos?: boolean) {
   if (PREVIEW_EDIT.active) { dirty = true; return; }
   S.ver++; dirty = false; dirtyRows.clear();
   const box = inner(); if (!box) return;
-  visibility?.disconnect(); visible.clear();
+  watchPlayback();
+  visibility?.disconnect(); layout?.disconnect(); visible.clear(); entering.clear();
   box.innerHTML = ''; LINES = [];
   if (!S.lines.length) { box.innerHTML = '<div class="empty">Тут появится живое превью лирики</div>'; return; }
   const R = ranges();
   const gaps = new Map(previewGaps(R, GAP_DOTS).map(gap => [gap.before, gap]));
   S.lines.forEach((l, i) => {
     const gap = gaps.get(i);
-    if (gap) { const d = mkDots(gap.a, gap.b, l.agent || 'v1'); box.appendChild(d.el); LINES.push(d); }
+    if (gap) { const d = mkDots(gap.a, gap.b, l.agent || 'v1', i); box.appendChild(d.el); LINES.push(d); }
     const { wm, wb, backing } = lineWords(i), words: Word[] = [];
     const el = document.createElement('div'); el.className = 'pl'; el.id = 'pl' + i; el.dataset.agent = l.agent || 'v1';
     mkWords(el, wm, words);
@@ -103,21 +127,28 @@ export function buildPreview(keepPos?: boolean) {
     el.onkeydown = e => { if (e.key === 'Enter' && e.target === el) { e.preventDefault(); editPreview(i, el); } };
     box.appendChild(el); LINES.push({ el, ref: l, a: R[i].a, b: R[i].b, words, i, backing: bg });
   });
-  visibility = new IntersectionObserver(entries => { for (const e of entries) { if (e.isIntersecting) visible.add(e.target); else visible.delete(e.target); } }, { root: box.parentElement, rootMargin: '200px 0px' });
+  visibility = new IntersectionObserver(entries => { for (const e of entries) { if (e.isIntersecting) { if (!visible.has(e.target)) entering.add(e.target); visible.add(e.target); } else { visible.delete(e.target); entering.delete(e.target); } } }, { root: box.parentElement, rootMargin: '200px 0px' });
   LINES.forEach(l => visibility!.observe(l.el));
+  if (typeof ResizeObserver !== 'undefined') {
+    // Text edits, panel resizing and interlude collapse can move the same focused row.
+    // Invalidate geometry only; a layout change is not a transport seek.
+    layout = new ResizeObserver(() => { PV.lastAct = -2; });
+    layout.observe(box); if (box.parentElement) layout.observe(box.parentElement);
+  }
   lastBlur = '';
-  if (!keepPos) PV.lastAct = -2;
+  PV.lastAct = -2;
+  if (!keepPos) resetPreviewMotion();
 }
 /** a line's words or timings changed: rebuilt on the next frame (several edits in one frame cost one rebuild) */
 export function refreshPreviewLine(i: number) { S.ver++; dirty = true; dirtyRows.add(i); }
 
 const RNG = { ver: -1, r: [] as { a: number; b: number }[] };
-function ranges() { // per-line [start,end] for the main layer, recomputed only when lyrics/timings change
+function ranges() { // combined vocal windows, recomputed only when lyrics/timings change
   if (RNG.ver === S.ver && RNG.r.length === S.lines.length) return RNG.r;
   RNG.ver = S.ver; const old = RNG.r; RNG.r = S.lines.map((l, i) => {
     if (old.length === S.lines.length && dirtyRows.size && !dirtyRows.has(i)) return old[i];
     const { wm, wb } = lineWords(i), ws = wm.concat(wb || []);
-    return ws.length ? { a: Math.min(l.t, ...ws.map(w => w.a)), b: Math.max(l.end, ...ws.map(w => w.b)) } : { a: l.t, b: l.end };
+    return previewEnvelope(ws, l.t, l.end);
   });
   return RNG.r;
 }
@@ -126,11 +157,24 @@ function ranges() { // per-line [start,end] for the main layer, recomputed only 
 function updatePreviewRows() {
   if (!dirtyRows.size || dirtyRows.size > 12) return false;
   const R = ranges(), rows = [...dirtyRows].map(i => LINES.find(l => l.i === i));
-  if (rows.some((row,j) => !row || row.ref !== S.lines[row.i] || !R[[...dirtyRows][j]] || row.a !== R[row.i].a || row.b !== R[row.i].b)) return false;
+  if (LINES.filter(row => !row.dots).length !== R.length || rows.some(row => !row || row.ref !== S.lines[row.i] || !R[row.i])) return false;
+  // Moving a word edge changes the vocal envelope, but usually not the row/dot topology.
+  // Reuse the existing interludes; only adding/removing a gap requires rebuilding the layout.
+  const gaps = new Map(previewGaps(R, GAP_DOTS).map(gap => [gap.before, gap]));
+  const dots = LINES.filter(row => row.dots);
+  if (dots.length !== gaps.size || dots.some(row => row.gapBefore == null || !gaps.has(row.gapBefore))) return false;
   for (const row of rows as PLine[]) {
+    row.a = R[row.i].a; row.b = R[row.i].b;
     const {wm,wb,backing} = lineWords(row.i); row.words = []; row.backing = undefined; row.el.replaceChildren(); mkWords(row.el,wm,row.words);
     if (wb) { const b = span('bg'); row.el.appendChild(b); mkWords(b,wb,row.words); if (backing) row.backing = { el: b, a: backing.a, b: backing.b }; }
   }
+  for (const row of dots) {
+    const gap = gaps.get(row.gapBefore!)!;
+    if (row.a === gap.a && row.b === gap.b) continue;
+    row.a = gap.a; row.b = gap.b;
+    dotTimes(gap.a, gap.b).forEach((time, k) => { row.words[k].a = time.a; row.words[k].b = time.b; });
+  }
+  lastBlur = ''; PV.lastAct = -2;
   dirtyRows.clear(); dirty = false; return true;
 }
 
@@ -169,14 +213,14 @@ function paintWord(w: Word, T: number, dt: number, fx: boolean) {
     put(w, '--gb', 4 + 2 * v.g, 0.5, px); put(w, '--go', Math.min(v.g * 0.35, 1), 0.01, num);
     return;
   }
-  w.letters.forEach(l => {
+  w.letters.forEach((l, k) => {
     const lp = prog(T, l.a, l.b);
     const gp = karaokeFill(lp);
-    const target = fx ? karaokeMotion(lp, true) : { s: 1, y: 0, g: 0 };
+    const target = fx ? karaokeLetterMotion(p, k, w.letters!.length) : { s: 1, y: 0, g: 0 };
     const lv = fx ? springs(l, wordSprings, target.s, target.y, target.g, undefined, dt) : target;
     if (!fx) l.sp = undefined;
     put(l, '--gp', gp, 0.05, pct); put(l, 'transform', lv.y * 2, 1e-4, lift); put(l, 'scale', lv.s, 1e-3, num);
-    put(l, '--gb', 4 + 6 * lv.g, 0.5, px); put(l, '--go', Math.min(lv.g * 1.85, 1), 0.01, num);
+    put(l, '--gb', 4 + 12 * lv.g, 0.5, px); put(l, '--go', Math.min(lv.g * 1.85, 1), 0.01, num);
   });
 }
 
@@ -184,7 +228,7 @@ let lastT = performance.now(), lastMediaT = NaN, lastBlur = '', scrCur = -2, whe
 const LOOK = 0.3; // scroll to a line slightly before its first word
 /* wheel over the preview scrolls it by hand; it returns to the current line 3 s after the last wheel */
 const SCR = { base: 0, manual: 0, until: 0 };
-function applyScroll() { const el = inner(); if (!el) return; el.style.transition = SCR.manual ? 'transform .12s ease-out' : ''; el.style.transform = `translateY(${SCR.base + SCR.manual}px)`; }
+function applyScroll(instant = false) { const el = inner(); if (!el) return; el.style.transition = instant || reducedMotion.matches ? 'none' : SCR.manual ? 'transform .12s ease-out' : ''; el.style.transform = `translateY(${SCR.base + SCR.manual}px)`; }
 /** one animation frame of the preview at playback time t */
 export function previewFrame(t: number) {
   if (PREVIEW_EDIT.active) return;
@@ -194,7 +238,9 @@ export function previewFrame(t: number) {
   // Pauses and explicit seeks pin motion to the media clock and discard spring momentum.
   // Also detect direct media seeks that bypass seekTo(). Fill is always linear and unsmoothed.
   const jumped = !Number.isFinite(lastMediaT) || T < lastMediaT || T - lastMediaT > Math.max(.1, frameDt * 4);
-  const dt = !S.playing || PV.lastAct === -2 || jumped ? 0 : frameDt;
+  const reset = seekPending || jumped;
+  if (reset) { resetPreviewMotion(); seekPending = false; }
+  const dt = !S.playing || reset ? 0 : frameDt;
   lastMediaT = T;
   if (!wheelOn) { const lyr = inner()?.parentElement; if (lyr) { wheelOn = true; lyr.addEventListener('wheel', e => { if (PREVIEW_EDIT.active) return; e.preventDefault(); SCR.manual -= e.deltaY; SCR.until = performance.now() + 3000; applyScroll(); }, { passive: false }); } }
   // line states; the blur map is redrawn only when the current line changes
@@ -225,11 +271,15 @@ export function previewFrame(t: number) {
     PV.lastAct = idx; scrCur = cur;
     const dl = LINES[cur]?.dots && T >= LINES[cur].a && T < LINES[cur].b ? LINES[cur].el : null; // an interlude: centre the dots
     const target = dl || document.getElementById('pl' + (idx >= 0 ? idx : Math.max(0, act))), box = inner();
-    if (target && box) { const lyr = box.parentElement as HTMLElement; SCR.base = -(target.offsetTop + target.offsetHeight / 2 - lyr.clientHeight / 2); if (!SCR.manual) applyScroll(); }
-    if (idx >= 0 && S.playing) { const r = document.getElementById('ln' + idx); if (r) r.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    if (target && box) { const lyr = box.parentElement as HTMLElement; SCR.base = -(target.offsetTop + target.offsetHeight / 2 - lyr.clientHeight / 2); if (!SCR.manual) applyScroll(reset); }
+    if (idx >= 0 && S.playing) { const r = document.getElementById('ln' + idx); if (r) r.scrollIntoView({ block: 'center', behavior: reset || reducedMotion.matches ? 'instant' : 'smooth' }); }
   }
   if (SCR.manual && performance.now() > SCR.until) { SCR.manual = 0; applyScroll(); }
   // Hidden lines need no per-letter style writes; active overlaps still paint even outside the viewport.
-  for (const L of LINES) if (visible.has(L.el) || (T >= L.a && T < L.b)) for (const w of L.words) paintWord(w, T, dt, S.fx && !reducedMotion.matches);
+  for (const L of LINES) if (reset || visible.has(L.el) || (T >= L.a && T < L.b)) {
+    const rowDt = entering.has(L.el) ? 0 : dt;
+    for (const w of L.words) paintWord(w, T, rowDt, S.fx && !reducedMotion.matches);
+    entering.delete(L.el);
+  }
 }
 

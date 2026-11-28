@@ -12,6 +12,16 @@ export function previewWords(text: string, sync: WordSync[] | null | undefined, 
   });
 }
 
+/** A fully timed vocal uses its stored word envelope, just as its exported TTML does.
+ * An incomplete vocal retains its row fallback without clipping any supplied span.
+ */
+export function previewEnvelope(words: TimedWord[], a: number, b: number) {
+  if (!words.length) return { a, b };
+  const starts = words.map(w => w.a), ends = words.map(w => w.b);
+  if (words.every(w => w.real)) return { a: Math.min(...starts), b: Math.max(...ends) };
+  return { a: Math.min(a, ...starts), b: Math.max(b, ...ends) };
+}
+
 export function backingPreview(line: Line, mode: Mode) {
   if (!line.bg) return null;
   const layer = mode !== 'original' && line.bg.tr.trim() ? 'bg' : 'bgo';

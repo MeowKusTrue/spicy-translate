@@ -43,7 +43,8 @@ test('compact backing uses its own active window and exact word sweep', async ({
   await seek(page, 7.4); await expect(bg).toHaveAttribute('data-state', 'act');
   await expect.poll(() => word.evaluate(e => parseFloat(e.style.getPropertyValue('--gp')))).toBeCloseTo(40, 0);
   await seek(page, 8); await expect(bg).toHaveAttribute('data-state', 'sung');
-  await expect(page.locator('#pl0')).toHaveClass(/act/);
+  await expect(page.locator('#pl0')).toHaveClass(/sung/); // all supplied lead/backing spans ended by 7.8 s
+  await expect(page.locator('.pl.dots.act')).toHaveCount(1); // real silence begins at 7.8, not the stale row end at 12
   await expect(word).toHaveCSS('background-image', 'none');
   await seek(page, 6); await expect(bg).toHaveAttribute('data-state', 'ns');
   await expect(word).toHaveCSS('background-image', 'none');
