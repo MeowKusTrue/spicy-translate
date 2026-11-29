@@ -1,3 +1,4 @@
+import { openTrackTransfer } from './ui/TrackTransfer.tsx';
 import { AGENTS, selectedAgentRows, setAgent, setWordAgent } from './agents.ts';
 import { popMenu } from './contextMenu.ts';
 import { S, emit, toast, viewWords } from './state.ts';
@@ -27,6 +28,7 @@ export function openAgentMenu(e: { clientX: number; clientY: number; preventDefa
       item('Для выделенных слов · отдельными фразами',()=>{},true);
       for(const a of AGENTS) item(`Только слова: ${a.id === 'v1000' ? 'Вместе 1+2' : 'Исполнитель '+a.label}`,()=>setWordAgent(a.id,words));
     }
+    item('Перенести строку / бэк / слово…',()=>openTrackTransfer(i,word?.k??0,word?.layer??S.layer));
     item('Для строк целиком',()=>{},true);
     agentMenuItems(item, ids);
     if (word) {

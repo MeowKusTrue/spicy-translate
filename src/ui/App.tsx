@@ -1,3 +1,4 @@
+import { TrackTransfer } from './TrackTransfer.tsx';
 import { S, emit, ls, useS } from '../state.ts';
 import { PAGES, setPage } from '../hotkeys.ts';
 import { MetaModal } from './MetaModal.tsx';
@@ -126,6 +127,7 @@ export function App() {
     <AlignPanel />
     <TranscriptionReview />
     <BackingReview />
+    <TrackTransfer />
     <Drop />
   </>;
 }

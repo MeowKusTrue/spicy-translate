@@ -1,3 +1,4 @@
+import { openTrackTransfer } from './TrackTransfer.tsx';
 import { openAgentMenu } from '../agentMenu.ts';
 import { TimelineTools, TimelineHeaders, TimelinePosition } from './TimelineTools.tsx';
 import { SelectionBar } from './SelectionBar.tsx';
@@ -155,6 +156,7 @@ export function EditorToolbar() {
       </div>}
       <button id="btnSimpleEditor" className="sm" aria-pressed={simple} onClick={changeLayout}>{simple ? 'Все инструменты' : 'Упростить вид'}</button>
       <button id="btnFitEveryLine" className="sm" disabled={!!S.editDraft && S.editDraft.owner !== 'preview'} onClick={() => fitLines()}>Подогнать все строки</button>
+      <button id="btnTrackTransfer" className="sm" disabled={!S.sel||!!S.editDraft} onClick={()=>openTrackTransfer()}>Перенести…</button>
       <button id="btnQuickSyllables" className="sm" disabled={!!S.editDraft && S.editDraft.owner !== 'preview'} onClick={openSyllableReview}>По слогам</button>
       <span className="quick-divider" />
       <button id="btnToggleLines" className="sm" aria-pressed={linesShown()} onClick={toggleLines}>Строки</button>

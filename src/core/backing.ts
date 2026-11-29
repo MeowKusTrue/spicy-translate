@@ -7,9 +7,14 @@ export function linkBacking(lines: Line[], from: number, to: number): { lines: L
   if ((src.agent || 'v1') !== (dst.agent || 'v1')) return { error: 'У бэка и основы разные исполнители. Оставь бэк самостоятельным или сначала согласуй исполнителя.' };
   if (!src.text.trim() && !src.tr.trim() && src.sec && src.sec !== dst.sec) return { error: 'У бэка своя граница секции. Сначала перенеси её, чтобы привязка не потеряла секцию.' };
   if (dst.bg && (dst.bg.text.trim() || dst.bg.tr.trim())) return { error: 'У этой фразы уже есть бэк. Выбери другую: существующий текст не заменяется.' };
-  const out: Line[] = lines.map(l => ({ ...l, sync: l.sync ? { ...l.sync } : undefined }));
+  const out: Line[] = structuredClone(lines);
   out[to].bg = { ...src.bg }; out[to].sync = { ...out[to].sync, bg: src.sync?.bg?.map(x => ({ ...x })), bgo: src.sync?.bgo?.map(x => ({ ...x })) };
   delete out[from].bg;
+  for (const layer of ['bgo','bg'] as const) {
+    if (out[to].approved) delete out[to].approved[layer];
+    if (src.approved?.[layer]) (out[to].approved ||= {})[layer] = true;
+    if (out[from].approved) delete out[from].approved[layer];
+  }
   if (out[from].sync) { delete out[from].sync!.bg; delete out[from].sync!.bgo; }
   let at = to;
   if (!src.text.trim() && !src.tr.trim()) { out.splice(from, 1); if (from < to) at--; }

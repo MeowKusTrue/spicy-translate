@@ -85,3 +85,8 @@ SEA API26 и новый UI проверены на отдельном порту
 ## 2026-11-29 — 1.9.7: audio timeline exclusively seeks/pans
 - Removed section overlay drawing and its mouse hit target from audio canvas. Section data and overview markers preserved. Top of waveform/spectrum now follows the same seek/pan path as the rest of audio.
 - typecheck,395unit,build and6timeline browser tests passed. Regression fixture starts with actual Припев section; top-audio click seeks to requested time and drag preserves all project lines.
+
+## 2026-11-30 — 1.9.8: exact timing-preserving track/word transfers
+- New shared transfer dialog reachable via persistent top quick action and right-click. Swap lead/backing with parallel text and protection; occupied lead/backing swap roles safely. Existing linkBacking now transfers approval and clones input before editing.
+- Boundary-word join expands to whole lexical word including syllables, copies exact spans/metadata, keeps neighbouring text order and other language, deletes only genuinely empty source rows without section boundary. Rejects incompatible singers. No auto-fit after mutation; one undo snapshot.
+- Validation typecheck,398unit,build;browser roundtrip role conversion, join/undo, backing reassignment/undo passed. SEA/API27 sandbox passed. Live user project untouched.
