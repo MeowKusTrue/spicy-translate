@@ -70,3 +70,8 @@ SEA API26 и новый UI проверены на отдельном порту
 - Existing backings locate their own text; no new backing insertion. Removed auto-opening modal/focus trap: collapsed inline review, optional expansion constrained above dock, new operations no longer blocked by pending suggestions.
 - API27 synchronized in Node, frontend, launcher and native host. v1.9.4 versions.
 - Validation: typecheck;390 Vitest;41 Python unittest (model responses mocked; no claim of measured song accuracy);20 browser tests;SEA sandbox API27. Initial browser check caught dock intercepting review buttons: bounded content height fixed; apply/undo rerun and all20 passed. Live user project and installed model environment untouched.
+
+## 2026-11-29 — 1.9.5: automatic lexical hyphen boundaries
+- Shared text normalization inserts syllable bars after letter hyphens across input/import/project load/export and all vocal/language layers. Typographic/nonbreaking hyphens supported; dashes/numeric ranges unchanged.
+- Splits only affected legacy word intervals, marks estimated boundaries as auto, clears stale confidence/approval; preserves adjacent spans and existing syllable timing.
+- Validation: typecheck,393 unit tests,build,SEA/API27 sandbox;3 punctuation/reflow browser checks plus dedicated hyphen input+reload test passed. Windows build first exhausted memory; retrying single-job without concurrent browser checks.

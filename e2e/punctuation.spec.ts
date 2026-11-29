@@ -20,3 +20,15 @@ test('export has punctuation on the word, never a separate timed comma',async({p
  const dialog=page.locator('#exportPreflight');if(await dialog.isVisible())await page.locator('#btnExportAnyway').click();
  await expect(page.locator('#out')).toContainText('>нам,</span>');await expect(page.locator('#out')).not.toContainText('>,</span>');
 });
+
+test('hyphenated input automatically creates syllables and survives reload',async({page,request})=>{
+ await page.locator('#btnStageEditText').click();
+ const input=page.locator('#previewEditText');
+ await input.fill('Так-как Кис-кисунь'); await input.press('Enter');
+ const current=async()=>(await(await request.get('/api/project')).json()).project.lines[0];
+ await expect.poll(async()=>(await current()).text).toBe('Так-|как Кис-|кисунь');
+ expect((await current()).sync.orig).toHaveLength(4);
+ await page.reload(); await page.locator('#nav-sync').click();
+ await expect.poll(async()=>(await current()).text).toBe('Так-|как Кис-|кисунь');
+ await expect(page.locator('#pl0>.w')).toHaveCount(4);
+});
