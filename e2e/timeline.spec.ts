@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-const fixture={v:1,meta:{title:'Zoom regression',artist:'Test',lang:'ru',mode:'original',md:[]},lines:Array.from({length:120},(_,i)=>({t:1+i*3,end:4+i*3,text:'тихое море',tr:'',sync:{orig:[{a:1+i*3,b:2+i*3},{a:2+i*3,b:4+i*3}]}}))};
+const fixture={v:1,meta:{title:'Zoom regression',artist:'Test',lang:'ru',mode:'original',md:[]},lines:Array.from({length:120},(_,i)=>({t:1+i*3,end:4+i*3,text:'тихое море',tr:'',...(i===0?{sec:'Припев'}:{}),sync:{orig:[{a:1+i*3,b:2+i*3},{a:2+i*3,b:4+i*3}]}}))};
 test.beforeEach(async({page,request})=>{await request.put('/api/project?by=page',{data:fixture});await page.addInitScript(()=>{localStorage.setItem('helpSeen','1');localStorage.setItem('dockH','420')});await page.setViewportSize({width:1600,height:1000});await page.goto('/');await page.locator('#nav-sync').click();});
 test('paused Ctrl+wheel paints promptly, coalesces a burst and preserves timing',async({page,request})=>{
  const wave=page.locator('#wave');const before=await wave.evaluate((e:HTMLCanvasElement)=>e.toDataURL());const scale=await page.locator('#timelineScale').textContent();
@@ -45,4 +45,16 @@ test('phrase strip is above words, can be hidden persistently and never catches 
  await page.reload(); await page.locator('#nav-sync').click();
  await expect(toggle).toHaveAttribute('aria-pressed','false'); await expect(phrases).toHaveCount(0);
  await toggle.click(); await expect(phrases).toBeVisible();
+});
+
+test('section labels never intercept seeking or dragging at the top of audio',async({page,request})=>{
+ const project=structuredClone(fixture);
+ const wave=page.locator('#wave'), box=(await wave.boundingBox())!;
+ const y=await page.locator('#timelineTracks').evaluate(e=>parseFloat(getComputedStyle(e).getPropertyValue('--wY'))+8);
+ const scale=parseFloat((await page.locator('#timelineScale').textContent())!);
+ await page.mouse.click(box.x+420,box.y+y);
+ await expect.poll(()=>page.locator('#seek').inputValue().then(Number)).toBeCloseTo(420/scale,1);
+ await page.mouse.move(box.x+420,box.y+y); await page.mouse.down();
+ await page.mouse.move(box.x+460,box.y+y,{steps:4}); await page.mouse.up();
+ expect((await(await request.get('/api/project')).json()).project.lines).toEqual(project.lines);
 });

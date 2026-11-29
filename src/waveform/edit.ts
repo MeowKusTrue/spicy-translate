@@ -13,7 +13,7 @@ import { scheduleSave } from '../persist.ts';
 import { fitLines, selectWord, setLayer, snap, stepSel } from '../sync.ts';
 import { pickLine } from '../agents.ts';
 import { clearTiming, fitLines as fitToWords, closeEdit, copyTiming, delLine, dropCopies, dropTimingOnto, duplicateLine, editing, focusRow, newLineEdit, openEdit, pasteTimingHere } from '../lineEdit.ts';
-import { requestWaveRender, navigateTimeline, SEC_H, SEC_Y, JOIN, LANES, LANES_DEF, W, drawWave, waveOnsets, laneLayer, laneY, songLen, zoomAt, type Box, type Lane } from './wave.ts';
+import { requestWaveRender, navigateTimeline, JOIN, LANES, LANES_DEF, W, drawWave, waveOnsets, laneLayer, laneY, songLen, zoomAt, type Box, type Lane } from './wave.ts';
 import { wheelZoomFactor, fmtTime, plainW, secCategory, type Section } from '../core/index.ts';
 
 type Hit = { type: 'edge'; t: number; lane: Lane; d: number; b: Box; edge: 'a' | 'b' } | { type: 'word'; t: number; lane: Lane; b: Box }
@@ -31,7 +31,7 @@ function waveHit(mx: number, my: number): Hit {
     let i = -1; S.lines.forEach((l, k) => { if (W.rows[k] === row && t >= l.t && t <= l.end) i = k; });
     return { type: 'band', t, i };
   }
-  if (W.secs.length && my >= G.wY + SEC_Y && my <= G.wY + SEC_Y + SEC_H) { const s = W.secs.find(q => t >= q.a && t <= q.b); if (s) return { type: 'sec', t, s }; }
+
   if (my >= G.wY - 1) return { type: 'wave', t };
   const lane: Lane = my < G.bY - 1 ? 'main' : 'bg', bs = W.boxes.filter(b => b.lane === lane && my >= b.y && my < b.y + b.h);
   let best: { d: number; b: Box; edge: 'a' | 'b' } | null = null;

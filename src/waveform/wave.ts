@@ -21,7 +21,7 @@ export const W = {
   multi: [] as { i: number; k: number; layer: Layer }[], // words picked with a Shift+drag box / Shift+click
   onsets: [] as number[], // note attacks found in the waveform (magnet targets)
   vpeaks: null as Float32Array | null, vonsets: [] as number[], // the same for the separated voice
-  secs: [] as Section[], // song sections drawn as a strip on top of the wave (drag = move a whole section)
+  secs: [] as Section[], // section markers for the song overview only
   spec: null as Spec | null, vspec: null as Spec | null, // spectrograms of the mix / the voice (built after the waveform)
   drag: null as any, pend: null as any, boxes: [] as Box[], ctrl: false,
   snapAt: null as number | null, flash: null as { t: number; kind: 'F' | 'G' | 'H'; at: number } | null,
@@ -193,15 +193,6 @@ function renderWave(force: boolean) {
   // a label starts at its block, or at the left edge when the block began off screen (zoomed in, it would be gone)
   const stick = (x: number) => Math.max(x, 0);
   drawAudioLayer(g,t0,w,h,dpr);
-  // song sections: colored blocks over the top of the wave
-  for (const s of W.secs) {
-    if (s.b < t0 || s.a > t1) continue;
-    const x1 = X(s.a), x2 = X(s.b), col = secColor(s.label), y = G.wY + SEC_Y, on = W.drag?.type === 'sec' && W.drag.from === s.from;
-    g.fillStyle = `rgba(${col},${on ? .45 : .22})`; g.fillRect(x1, y, Math.max(2, x2 - x1 - 1), SEC_H);
-    g.fillStyle = `rgb(${col})`; g.fillRect(x1, y, 3, SEC_H);
-    g.save(); g.beginPath(); g.rect(x1 + 5, y, Math.max(0, x2 - x1 - 8), SEC_H); g.clip();
-    g.font = '700 10px system-ui'; g.textBaseline = 'middle'; g.fillStyle = `rgb(${TH.t})`; g.fillText(s.label, stick(x1) + 7, y + SEC_H / 2 + 1); g.restore();
-  }
   if (S.onsetSnap && W.px > 50) { g.fillStyle = `rgba(${TH.t},.35)`; for (const o of waveOnsets()) if (o >= t0 && o <= t1) g.fillRect(X(o), G.aEnd - 7, 1, 5); } // attacks: magnet ticks
   // lanes: the active track is tinted and has a stripe on the left
   const act: Lane = isBg(S.layer) ? 'bg' : 'main';

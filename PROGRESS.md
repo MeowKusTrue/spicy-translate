@@ -81,3 +81,7 @@ SEA API26 и новый UI проверены на отдельном порту
 - Toolbar Строки toggle persists independently of editor sidebar. Headers/audio raster follow new geometry.
 - typecheck,395unit,build,SEA/API27 sandbox passed;5 timeline e2e passed, strengthened seek-click+unchanged-project+visibility/reload scenario passed separately. Live project untouched.
 - Follow-up in same release: Подогнать все строки quick action stays visible with tools closed and in simple mode; updated visibility expectations.
+
+## 2026-11-29 — 1.9.7: audio timeline exclusively seeks/pans
+- Removed section overlay drawing and its mouse hit target from audio canvas. Section data and overview markers preserved. Top of waveform/spectrum now follows the same seek/pan path as the rest of audio.
+- typecheck,395unit,build and6timeline browser tests passed. Regression fixture starts with actual Припев section; top-audio click seeks to requested time and drag preserves all project lines.
