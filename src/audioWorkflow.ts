@@ -46,7 +46,7 @@ async function attachVoice(original: Blob, vocal: Blob, current: () => boolean) 
 }
 
 export async function runAudioWorkflow(operation: AudioOperation, options: AlignOptions, hooks: { openSetup: () => Promise<void>; merge: (lines: Line[], only: number[] | null, before: Line[], replace: boolean) => number }, backingOnly = false) {
-  if (S.align || S.setup || S.busyAuto || S.transcriptionReview || S.alignmentReview || S.backingReview) return toast('Заверши текущую операцию или проверку результатов.', 'err');
+  if (S.align || S.setup || S.busyAuto || S.transcriptionReview || S.backingReview) return toast('Заверши текущую операцию или проверку результатов.', 'err');
   if (!S.audioBlob) return toast('Сначала подключи исходный аудиофайл.', 'err');
   if (operation === 'words' && !S.lines.length) return toast('Сначала добавь текст или нажми «Получить текст». Выделить голос можно и без текста.', 'err');
   if (operation === 'transcribe' && S.lines.length) return toast('В треке уже есть текст. Получение текста не перезаписывает существующие строки.', 'err');
@@ -64,9 +64,10 @@ export async function runAudioWorkflow(operation: AudioOperation, options: Align
       if (!replace || !source.current() || projectJSON() !== sourceProject || S.align || S.busyAuto) return;
     } else if (!scope.pending) return toast('Нет исходного текста или бэков для расстановки. Добавь оригинал: перевод автоматически не размечается.', 'err');
   }
+  S.alignmentReview = null;
   const token = { cancelled: false }; workflow = token;
   const active = () => source.current() && !token.cancelled;
-  let plan = operation === 'transcribe' ? ['upload', 'demucs', 'transcribe', 'align', 'cache'] : operation === 'separate' ? ['upload', 'demucs', 'cache'] : operation === 'backing' ? ['upload', 'demucs', 'karaoke', 'backing', 'cache'] : ['upload', ...(locate ? ['locate'] : []), ...(options.passes > 1 ? ['align', 'recover'] : [...(locate ? ['recover'] : []), 'align']), 'cache'];
+  let plan = operation === 'transcribe' ? ['upload', 'demucs', 'transcribe', 'align', 'cache'] : operation === 'separate' ? ['upload', 'demucs', 'cache'] : operation === 'backing' ? ['upload', 'demucs', 'karaoke', 'backing', 'cache'] : ['upload', ...(locate ? ['locate'] : []), ...(options.passes > 1 ? ['align'] : [...(locate ? ['recover'] : []), 'align']), 'cache'];
   const stage = (name: string) => { S.align = advanceAudioProgress(S.align, { stage: name, phase: name, done: 0, total: 0, device: '', plan, elapsed: Date.now() - begun }); emit(); };
   stage('check');
   try {
@@ -142,7 +143,7 @@ export async function runAudioWorkflow(operation: AudioOperation, options: Align
       if (candidates.length) {
         S.alignmentReview = { candidates, before: reviewBefore, audio: source.original, generation: source.generation, replace };
         if (!count) wordSummary = 'Автоматически применённых изменений нет.';
-        wordSummary += ` Предложено восстановление строк: ${candidates.length}; прослушай и выбери варианты в окне проверки.`;
+        wordSummary += ` Предложено восстановление строк: ${candidates.length}; доступны по кнопке «Проверить спорные тайминги».`;
       }
     }
     if (operation === 'backing') {

@@ -10,7 +10,49 @@ Fills lines[].sync.orig / .bgo with {a, b, g:1}; hand-marked spans (no g) are ke
 """
 import argparse, copy, json, os, re, subprocess, sys, wave
 import numpy as np
+from itertools import combinations
 from line_windows import confident_spans, locate_line_windows, recover_line_candidates
+
+
+def consensus_spans(results, count, tolerance=.25, confidence=True):
+    """Mean of a majority agreeing on every boundary, never average different repeats.
+
+    Passes use distinct audio contexts. Confidence is a CTC score, not a probability.
+    Reject a whole line on disagreement so words cannot be assembled from different choruses.
+    """
+    valid = [r for r in results if r and len(r) == count
+             and all(len(w) >= 2 and np.isfinite(w[0]) and np.isfinite(w[1]) and 0 <= w[0] < w[1] for w in r)
+             and all(r[j][0] >= r[j-1][1] - .002 for j in range(1, len(r)))
+             and (not confidence or confident_spans(r))]
+    minimum = max(2, len(results)//2 + 1)
+    for size in range(len(valid), minimum-1, -1):
+        groups = [g for g in combinations(valid, size)
+                  if all(max(r[j][k] for r in g)-min(r[j][k] for r in g) <= tolerance
+                         for j in range(count) for k in (0, 1))]
+        if not groups: continue
+        # Multiple competing pairs with no unique majority are ambiguous.
+        if len(groups) != 1: return None
+        group = groups[0]
+        return [(round(sum(r[j][0] for r in group)/size, 3),
+                 round(sum(r[j][1] for r in group)/size, 3),
+                 round(sum((r[j][2] if len(r[j]) > 2 and r[j][2] is not None else 0) for r in group)/size, 3))
+                for j in range(count)]
+    return None
+
+
+def consensus_windows(maps, count):
+    agreed = {}
+    for i in range(count):
+        result = consensus_spans([[m[i]] if i in m else None for m in maps], 1, .75, False)
+        if result: agreed[i] = result[0][:2]
+    # Disjoint pass majorities may disagree across neighbouring rows. Reject both
+    # rather than sorting text or silently moving one occurrence to another verse.
+    conflicts = set()
+    rows = sorted(agreed)
+    for left, right in zip(rows, rows[1:]):
+        if agreed[left][0] >= agreed[right][0] or agreed[left][1] > agreed[right][0] + .05:
+            conflicts.update((left, right))
+    return {i: w for i, w in agreed.items() if i not in conflicts}
 
 SR = 16000
 FREE_PEN = 0.5   # per-frame cost of "not this line" at window edges; higher = line spreads wider
@@ -464,7 +506,7 @@ def whisper_pipeline(device, model):
     return asr
 
 
-def transcribe(voc, device, lang=None, model='turbo', progress_stage='transcribe', asr=None, report_progress=True):
+def transcribe(voc, device, lang=None, model='turbo', progress_stage='transcribe', asr=None, report_progress=True, variant=0, progress_context=None):
     """[(word, a, b)] from the vocal stem: piece by piece (long-form chunking in transformers crashes with word times)"""
     import torch
     cuda = dev_name(device) == 'cuda'
@@ -473,9 +515,12 @@ def transcribe(voc, device, lang=None, model='turbo', progress_stage='transcribe
     gen = {'task': 'transcribe', 'num_beams': 1, **({'language': lang} if lang else {})}
     loud = np.sqrt(np.mean(voc ** 2)) + 1e-9
     # Full large-v3 word timestamps retain cross-attention; 28 s can exhaust a 10 GB GPU.
-    words, ws = [], (windows(voc, most=12.0, least=8.0) if model == 'large-v3' else windows(voc))
+    most, least = (12., 8.) if model == 'large-v3' else (28., 18.)
+    # Different chunk boundaries give each pass fresh context, rather than rerunning
+    # identical deterministic inference. Boundaries stay inside Whisper's safe length.
+    words, ws = [], windows(voc, most=most - 2*variant, least=least - variant)
     for k, (s, e) in enumerate(ws):
-        if report_progress: stage(progress_stage, k, len(ws))
+        if report_progress: stage(progress_stage, k, len(ws), **(progress_context or {}))
         x = voc[s:e]
         if np.sqrt(np.mean(x ** 2)) < 0.08 * loud: continue  # no singing here: Whisper would make something up
         out = asr({'raw': x, 'sampling_rate': SR}, return_timestamps='word', generate_kwargs=gen)
@@ -656,6 +701,34 @@ def timing_recovery(project, source, located, duration, align_for, passes, layer
     return candidates
 
 
+def recognition_passes(lines, voc, back, device, lang, model, passes, layers, force=False):
+    """Full-song recognition with different chunk contexts, separately for existing backing text."""
+    result = {}
+    asr = whisper_pipeline(device, model)
+    try:
+        for layer in layers:
+            projected = [{**ln, 'text': layer_text(ln, layer),
+                          'sync': {'orig': (ln.get('sync') or {}).get(layer)}} for ln in lines]
+            if not any(ln['text'].strip() for ln in projected): continue
+            anchors = {} if force else manual_line_windows(projected)
+            result[layer] = []
+            audio = back if layer == 'bgo' and back is not None else voc
+            for number in range(passes):
+                context = {'track': layer, 'pass': number+1, 'passTotal': passes}
+                stage('locate', 0, 1, **context)
+                words = transcribe(audio, device, lang, model, 'locate', asr=asr,
+                                   variant=number, progress_context=context)
+                result[layer].append(locate_line_windows(projected,
+                    [{'word': w, 'a': a, 'b': b} for w, a, b in words], anchors))
+                stage('locate', 1, 1, **context)
+    finally:
+        del asr
+        if dev_name(device) == 'cuda':
+            import torch
+            torch.cuda.empty_cache()
+    return result
+
+
 
 def untangle(project, layers=('orig','bgo')):
     """Repair auto spans within each independent line/layer; hand and approved spans never move."""
@@ -712,7 +785,7 @@ def main(argv=None):
     ap.add_argument('--asr', choices=list(WHISPER_MODELS), default='turbo', help='Whisper model for lyrics and backing recognition')
     ap.add_argument('--detect-back', action='store_true', help='recognize new backing phrases; return review candidates, do not insert them')
     ap.add_argument('--detect-only', action='store_true', help='return backing review candidates without aligning or changing existing text/timings')
-    ap.add_argument('--passes', type=int, choices=[1,2,3], default=1, help='bounded recovery passes; default 1 retains legacy behavior')
+    ap.add_argument('--passes', type=int, choices=[1,2,3], default=1, help='full recognition/alignment passes with agreement-filtered mean timings')
     ap.add_argument('--layers', choices=['both','orig','bgo'], default='both', help='existing text layers to synchronize')
     ap.add_argument('--song-lang', help='language of the song for --transcribe (ru, en…); default: detect')
     ap.add_argument('--aligner', choices=['w2v', 'mms'], default='w2v', help='w2v: wav2vec2 xlsr per language; mms: torchaudio MMS-FA (multilingual)')
@@ -760,7 +833,7 @@ def run(a, emit):
     if a.detect_back and (a.no_separation or a.no_karaoke or vocal_file): raise ValueError('для поиска бэков нужно отдельное разделение вокала и бэка; готовая дорожка вокала его не содержит')
     karaoke = not a.no_karaoke and (not tr or a.detect_back)
     source_lines = copy.deepcopy(proj['lines'])
-    emit(plan=[s for s, on in (('demucs', not a.no_separation and not vocal_file), ('karaoke', not a.no_separation and karaoke and not vocal_file), ('transcribe', tr), ('locate', locate), ('recover', locate and passes==1 and 'orig' in layers), ('backing', a.detect_back), ('align', not detect_only), ('recover', passes>1 and not detect_only)) if on])
+    emit(plan=[s for s, on in (('demucs', not a.no_separation and not vocal_file), ('karaoke', not a.no_separation and karaoke and not vocal_file), ('transcribe', tr), ('locate', locate), ('recover', locate and passes==1 and 'orig' in layers), ('backing', a.detect_back), ('align', not detect_only)) if on])
     if vocal_file: voc, back, vpath = decode(vocal_file)[0], None, os.path.abspath(vocal_file)
     elif a.no_separation: voc, back, vpath = decode(a.audio)[0], None, None
     else: voc, back, vpath = separate(a.audio, work, dev, karaoke, stage_emit, a.sep)
@@ -771,8 +844,10 @@ def run(a, emit):
         proj['lines'] = words_to_lines(transcribe(lead, dev, a.song_lang, a.asr)); a.force = True
         stage('transcribe', 1, 1, lines=len(proj['lines']))
         if not proj['lines']: raise ValueError('в голосе не нашлось слов')
-    located = None
-    if locate:
+    located, pass_windows = None, None
+    if locate and passes > 1:
+        pass_windows = recognition_passes(proj['lines'], voc, back, dev, a.song_lang, a.asr, passes, layers, a.force)
+    elif locate:
         stage('locate', 0, 1)
         recognized = transcribe(voc, dev, a.song_lang, a.asr, 'locate')
         located = locate_line_windows(proj['lines'], [{'word': w, 'a': start, 'b': end} for w, start, end in recognized],
@@ -819,7 +894,42 @@ def run(a, emit):
                 + '. Для длинного участка без опор отметь вручную фразу внутри него и запусти снова. Их тайминги оставлены прежними.')
         stage('recover', 1, 1, lines=len(recovered))
 
+    agreed_windows = {layer: consensus_windows(maps, total) for layer, maps in (pass_windows or {}).items()}
     def aligned_for(i, ln, layer, text):
+        if pass_windows is not None:
+            maps = pass_windows.get(layer, [{}]*passes)
+            windows_ = [m.get(i) for m in maps]
+            line_consensus = agreed_windows.get(layer, {}).get(i)
+            if not line_consensus:
+                unresolved.add((i, layer))
+                return None
+            t, end = line_consensus
+            src = back if layer == 'bgo' and back is not None else voc
+            model = nonlocal_bal[0] if layer == 'bgo' else al
+            results = []
+            for number, window in enumerate(windows_):
+                stage('align', i, total, track=layer, **{'pass': number+1, 'passTotal': passes})
+                if window is None or max(abs(window[0]-t), abs(window[1]-end)) > .75:
+                    results.append(None); continue
+                # Fresh acoustic context even when all ASR boundaries agree.
+                pad = a.pad * (1., .65, 1.25)[number]
+                try:
+                    result = model.align(src, window[0]-pad, window[1]+pad,
+                                         text, a.lang or lang_of(text), (t, end))
+                except Exception as error:
+                    # A failed pass contributes no vote. Two other successful
+                    # passes may still agree; never count a fallback twice.
+                    proj.setdefault('warnings', []).append(f'Строка {i+1}, {layer}, проход {number+1}: {type(error).__name__}: {error}')
+                    result = None
+                results.append(result)
+            got = consensus_spans(results, len(units(text)))
+            if got:
+                previous = [w[1] for row, w in agreed_windows[layer].items() if row < i]
+                following = [w[0] for row, w in agreed_windows[layer].items() if row > i]
+                if (got[0][0] < max(previous, default=0)-.05
+                    or got[-1][1] > min(following, default=len(src)/SR)+.05): got = None
+            if got is None: unresolved.add((i, layer))
+            return got
         if located is not None and i not in located:
             return None
         t, end = located[i] if located is not None else (float(ln['t']), float(ln.get('end') or ln['t'] + 10))
@@ -835,34 +945,29 @@ def run(a, emit):
                 print(f'backing aligner failed ({type(e).__name__}: {e}); using the lead one', file=sys.stderr); nonlocal_bal[0] = al
         return (nonlocal_bal[0] if layer == 'bgo' else al).align(*args)
 
+    unresolved = set()
     errs = fill(proj, aligned_for, a.force, layers)
+    if unresolved:
+        proj.setdefault('warnings', []).append('Проходы не согласились или не нашли уверенные слова; прежние тайминги сохранены: ' +
+            ', '.join(f'{i+1} ({"бэк" if layer == "bgo" else "основа"})' for i, layer in sorted(unresolved)) + '.')
     if tr:  # lines Whisper made: their ends follow their (now precisely aligned) words
         for ln in proj['lines']:
             ws = [x for x in (ln.get('sync') or {}).get('orig') or [] if x and x.get('a') is not None]
             if ws: ln['t'], ln['end'] = ws[0]['a'], ws[-1]['b']
     snap_starts(proj, flux_onsets(voc) if a.snap else np.zeros(0), a.snap, a.shift, layers)
     untangle(proj,layers)
-    if passes>1:
-        def refine(layer,lo,hi,text):
-            src = back if layer=='bgo' and back is not None else voc
-            model = nonlocal_bal[0] if layer=='bgo' else al
-            try:
-                return model.align(src,lo,hi,text,a.lang or lang_of(text))
-            except Exception as error:
-                if layer=='bgo' and model is not al:
-                    nonlocal_bal[0]=al
-                    try: return al.align(src,lo,hi,text,a.lang or lang_of(text))
-                    except Exception as fallback_error: error=fallback_error
-                proj.setdefault('warnings',[]).append(f'{layer}: окно {lo:.2f}–{hi:.2f} не обработано: {type(error).__name__}: {error}')
-                return None
-        proj['alignmentCandidates'] = timing_recovery(proj,source_lines,located,len(voc)/SR,refine,passes,layers)
+    # Post-processing is also forbidden from changing rejected rows' old drafts.
+    for i, layer in unresolved:
+        old = (source_lines[i].get('sync') or {}).get(layer)
+        if old is not None: proj['lines'][i].setdefault('sync', {})[layer] = copy.deepcopy(old)
+        elif 'sync' in proj['lines'][i]: proj['lines'][i]['sync'].pop(layer, None)
     print(file=sys.stderr)
     with open(a.out, 'w', encoding='utf-8') as f: json.dump(proj, f, ensure_ascii=False, indent=1)
     for layer, e in errs.items():
         if e: print(f'{layer}: {len(e)} words, start error median {np.median(e) * 1000:.0f} ms, p90 {np.percentile(e, 90) * 1000:.0f} ms, <=200ms {np.mean(np.array(e) <= 0.2) * 100:.0f}%')
     rep = report(proj)
     print('written', a.out, json.dumps(rep))
-    if passes==1: emit(stage='align', done=total, total=total)
+    emit(stage='align', done=total, total=total)
     # device: where it really ran (a GPU stage may have fallen back to the CPU)
     emit(done=True, device=dev_name(al.device), out=os.path.abspath(a.out), vocals=vpath, overlaps=rep['overlaps'])
 

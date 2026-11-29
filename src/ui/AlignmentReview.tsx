@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { S } from '../state.ts';
 import { fmtTime } from '../core/index.ts';
 import { playWord } from '../audio.ts';
@@ -6,31 +6,33 @@ import { applyAlignmentCandidates, canApplyAlignmentCandidate, closeAlignmentRev
 import { alignmentCandidateKey } from '../core/autoAlign.ts';
 
 export function AlignmentReview() {
-  const draft = S.alignmentReview, box = useRef<HTMLDivElement>(null);
+  const draft = S.alignmentReview;
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  useEffect(() => {
-    if (!draft) return;
-    setPicked(new Set());
-    const previous = document.activeElement as HTMLElement | null;
-    box.current?.querySelector<HTMLButtonElement>('button')?.focus();
-    const key = (event: KeyboardEvent) => {
-      event.stopPropagation();
-      if (event.key === 'Escape') { event.preventDefault(); closeAlignmentReview(); }
-      if (event.key !== 'Tab') return;
-      const controls = [...(box.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)') || [])];
-      const first = controls[0], last = controls.at(-1);
-      if (event.shiftKey && (document.activeElement === first || !box.current?.contains(document.activeElement))) { event.preventDefault(); last?.focus(); }
-      else if (!event.shiftKey && (document.activeElement === last || !box.current?.contains(document.activeElement))) { event.preventDefault(); first?.focus(); }
+  const [expanded, setExpanded] = useState(false);
+  const content = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState(320);
+  useEffect(() => { setPicked(new Set()); setExpanded(false); }, [draft]);
+  useLayoutEffect(() => {
+    if (!expanded) return;
+    const dock = document.getElementById('dock');
+    const measure = () => {
+      if (!content.current) return;
+      const bottom = dock?.getClientRects().length ? dock.getBoundingClientRect().top : window.innerHeight;
+      setHeight(Math.max(0, Math.min(320, bottom - content.current.getBoundingClientRect().top - 12)));
     };
-    document.addEventListener('keydown', key, true);
-    return () => { document.removeEventListener('keydown', key, true); if (previous?.isConnected) previous.focus(); };
-  }, [draft]);
+    measure();
+    const observer = new ResizeObserver(measure);
+    if (dock) observer.observe(dock);
+    window.addEventListener('resize', measure);
+    return () => { observer.disconnect(); window.removeEventListener('resize', measure); };
+  }, [expanded]);
   if (!draft) return null;
   const selected = draft.candidates.filter(c => picked.has(alignmentCandidateKey(c.row, c.layer)) && canApplyAlignmentCandidate(c.row, c.layer)).map(c => ({ row: c.row, layer: c.layer }));
-  return <div className="modal" id="alignmentReview" role="dialog" aria-modal="true" aria-labelledby="alignmentReviewTitle">
-    <div className="help alignment-review" ref={box}>
-      <button className="sm ic close" title="Закрыть без применения оставшихся вариантов" onClick={closeAlignmentReview}>✕</button>
-      <h3 id="alignmentReviewTitle">Восстановление пропущенных строк</h3>
+  return <aside className="alignment-review-inline" id="alignmentReview" aria-label="Спорные тайминги">
+    <div className="row"><button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>Проверить спорные тайминги ({draft.candidates.length})</button><span className="hint">Прежние времена сохранены.</span><button className="sm" onClick={closeAlignmentReview}>Оставить прежние</button></div>
+    {expanded &&
+    <div className="alignment-review" ref={content} style={{ maxHeight: height }}>
+      <h3 id="alignmentReviewTitle">Спорные тайминги — проверка по желанию</h3>
       <p>Готовый текст сопоставлен с вокалом между соседними опорами. Проверь начало слов и нужный повтор припева. Эти варианты ещё не применены.</p>
       <button onClick={() => setPicked(new Set(draft.candidates.filter(c => canApplyAlignmentCandidate(c.row, c.layer)).map(c => alignmentCandidateKey(c.row, c.layer))))}>Выбрать все</button>
       <ol className="alignment-candidates">{draft.candidates.map(({ row, line, layer }) => {
@@ -44,8 +46,8 @@ export function AlignmentReview() {
             <button disabled={!available} onClick={() => applyAlignmentCandidates([{ row, layer }])}>Применить</button></div>
         </li>;
       })}</ol>
-      <div className="row alignment-review-actions"><button onClick={closeAlignmentReview}>Оставить прежние</button>
+      <div className="row alignment-review-actions"><button onClick={() => setExpanded(false)}>Свернуть</button>
         <button className="pri" disabled={!selected.length} onClick={() => applyAlignmentCandidates(selected)}>Применить выбранные ({selected.length})</button></div>
     </div>
-  </div>;
+  }</aside>;
 }

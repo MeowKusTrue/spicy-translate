@@ -12,7 +12,7 @@ import align
 
 
 class OperationsTest(unittest.TestCase):
-    def test_multipass_run_keeps_weak_baseline_and_returns_better_bgo_timing_for_review_only(self):
+    def test_multipass_run_averages_every_pass_and_preserves_manual_backing_and_original(self):
         with tempfile.TemporaryDirectory() as tmp:
             source,output,vocal=[os.path.join(tmp,x) for x in ('in.json','out.json','voc.wav')]
             project={'lines':[{'t':0,'end':10,'text':'known words','tr':'keep', 'bg':{'text':'back words','tr':'keep back'},
@@ -22,26 +22,29 @@ class OperationsTest(unittest.TestCase):
             calls=[]
             def infer(*args):
                 calls.append(args)
-                confidence=.1 if len(args)==6 else .9
+                confidence=.9
                 return [(2.4,2.6,confidence),(2.7,3.3,confidence)]
             model=types.SimpleNamespace(device='cpu',align=infer)
             with patch.dict(sys.modules,{'torch':types.ModuleType('torch')}), \
                  patch.object(align,'pick_device',return_value='cpu'),patch.object(align,'hook_tqdm'), \
                  patch.object(align,'decode',return_value=np.ones((1,align.SR*10))), \
-                 patch.object(align,'transcribe',return_value=[]),patch.object(align,'Aligner',return_value=model):
+                 patch.object(align,'whisper_pipeline',return_value=object()), \
+                 patch.object(align,'transcribe',return_value=[('back',2.4,2.6),('words',2.7,3.3)]) as recognition,patch.object(align,'Aligner',return_value=model):
                 progress=io.StringIO()
                 with patch.object(sys,'stdout',progress):
                     align.main(['song.wav',source,'-o',output,'--vocal-file',vocal,'--layers','bgo','--passes','3','--json-progress'])
             with open(output,encoding='utf8') as f: got=json.load(f)
-            self.assertEqual(len(calls),2,'baseline plus one changed-window retry; no identical third inference')
+            self.assertEqual(len(calls),3,'every requested pass aligns the existing words')
+            self.assertEqual(recognition.call_count,3)
+            self.assertEqual([c.kwargs['variant'] for c in recognition.call_args_list],[0,1,2])
+            self.assertEqual(len(set((c[1],c[2]) for c in calls)),3,'different acoustic contexts')
             self.assertEqual(got['lines'][0]['sync']['bgo'][0],project['lines'][0]['sync']['bgo'][0])
             self.assertEqual(got['lines'][0]['sync']['orig'],project['lines'][0]['sync']['orig'])
-            self.assertEqual(got['lines'][0]['sync']['bgo'][1]['c'],.1)
-            self.assertEqual(got['alignmentCandidates'][0]['layer'],'bgo')
-            self.assertEqual(got['alignmentCandidates'][0]['line']['sync']['bgo'][1]['c'],.9)
+            self.assertEqual(got['lines'][0]['sync']['bgo'][1],{'a':2.7,'b':3.3,'c':.9,'g':1})
+            self.assertNotIn('alignmentCandidates',got)
             events=[json.loads(line) for line in progress.getvalue().splitlines()]
-            self.assertEqual(next(e['plan'] for e in events if 'plan'in e),['locate','align','recover'])
-            self.assertEqual([e for e in events if e.get('track')=='bgo'][-1]['total'],0)
+            self.assertEqual(next(e['plan'] for e in events if 'plan'in e),['locate','align'])
+            self.assertEqual({e['pass'] for e in events if e.get('stage')=='locate'},{1,2,3})
             with open(source,encoding='utf8') as f: self.assertEqual(json.load(f),project)
 
     def test_detect_only_preserves_project_and_never_initializes_word_aligner(self):

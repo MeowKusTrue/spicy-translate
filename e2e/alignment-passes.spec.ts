@@ -137,6 +137,9 @@ test('an existing bgo proposal is reviewed, applied and undone independently of 
   expect(state.posts[0].project.lines[0].approved?.orig).toBe(true);
   const review = page.locator('#alignmentReview');
   await expect(review).toBeVisible(); await settle(page);
+  await expect(review.getByRole('button', { name: /Проверить спорные/ })).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await review.getByRole('button', { name: /Проверить спорные/ }).click();
   const proposal = review.locator('li[data-layer="bgo"]').filter({ hasText: 'known echo' });
   await expect(proposal).toHaveCount(1);
   expect((await current(request)).lines).toEqual(fixture.lines);

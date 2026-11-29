@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { advanceAudioProgress, audioProgressDetail, audioProgressPercent, audioStageFraction } from '../src/core/audioProgress.ts';
 const plan=['upload','demucs','transcribe','align','cache'];
 describe('combined audio progress',()=>{
+ it('counts full recognition passes without showing completion after the first pass',()=>{
+  expect(audioStageFraction({stage:'locate',pass:1,passTotal:3,done:4,total:4})).toBeCloseTo(1/3);
+  expect(audioStageFraction({stage:'locate',pass:2,passTotal:3,done:2,total:4})).toBe(.5);
+  expect(audioStageFraction({stage:'locate',pass:3,passTotal:3,done:4,total:4})).toBe(1);
+ });
  it('normalizes actual retry-window counts across passes, including skipped passes',()=>{
   expect(audioStageFraction({stage:'recover',pass:1,passTotal:3,done:4,total:4})).toBeCloseTo(1/3);
   expect(audioStageFraction({stage:'recover',pass:2,passTotal:3,done:0,total:2})).toBeCloseTo(1/3);

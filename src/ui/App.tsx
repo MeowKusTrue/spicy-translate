@@ -112,6 +112,7 @@ export function App() {
       </details>
     </div>
     <EditorToolbar />
+    <AlignmentReview />
     <main className={'page-' + S.page + (studio && S.page === 'sync' ? ' graphite-workspace' : '') + (S.page === 'sync' && !linesShown() ? ' studio-hide-lines' : '')}>
       <div className="col" key={S.page}>{S.align && S.page !== 'sync' && S.page !== 'track' && <AudioProgress location="audio" />}<Page /></div>
       <div className="col"><Stage /></div>
@@ -124,7 +125,6 @@ export function App() {
     <Palette />
     <AlignPanel />
     <TranscriptionReview />
-    <AlignmentReview />
     <BackingReview />
     <Drop />
   </>;

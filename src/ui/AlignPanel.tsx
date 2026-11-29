@@ -43,7 +43,7 @@ export function AlignPanel() {
   const rec = recommendedModels(backend, S.meta.lang), preset = currentAlignPreset();
   const presets = [
     ['balanced', 'alignBalanced', 'Сбалансированный', 'Turbo · обычная обработка'],
-    ['maximum', 'alignMaximum', 'Максимальное качество', 'Полная large-v3 · до 3 проверок'],
+    ['maximum', 'alignMaximum', 'Максимальное качество', 'Полная large-v3 · 3 прохода'],
     ['cpu', 'alignLightPreset', 'Без мощной видеокарты', 'HTDemucs + Turbo · для процессора'],
   ] as const;
   return <div className="modal" id="alignPanel" role="dialog" aria-modal="true" aria-labelledby="alignPanelTitle" aria-describedby="alignPanelIntro" onMouseDown={e => { if ((e.target as Element).id === 'alignPanel' && !busy) closeAlignPanel(); }}>
@@ -62,9 +62,9 @@ export function AlignPanel() {
             <p className="hint align-preset-note" id="alignPresetStatus" role="status">{preset === 'maximum' ? 'Тяжёлый профиль: больше памяти и времени; улучшение не гарантировано. На 10 ГБ следи за свободной памятью.' : preset ? 'Набор выбран. Любое ручное изменение сразу сохраняется.' : 'Свои настройки — выбранные параметры сохраняются автоматически.'}</p>
             <div className="align-run-options">
               <label className="row align-locate"><input id="alignLocateLines" type="checkbox" checked={modelOptions.locateLines} onChange={e => setModelOptions({ locateLines: e.target.checked })} />Сначала найти строки по аудио</label>
-              <label className="fld">Дополнительные проходы<select id="alignPasses" aria-describedby="alignPassesHint" value={modelOptions.passes} onChange={e => setModelOptions({ passes: Number(e.target.value) as 1 | 2 | 3 })}><option value={1}>Выключены — обычная обработка</option><option value={2}>До 2 дополнительных проверок</option><option value={3}>До 3 дополнительных проверок</option></select></label>
+              <label className="fld">Проходы распознавания<select id="alignPasses" aria-describedby="alignPassesHint" value={modelOptions.passes} onChange={e => setModelOptions({ passes: Number(e.target.value) as 1 | 2 | 3 })}><option value={1}>1 — обычная обработка</option><option value={2}>2 — сравнить и усреднить</option><option value={3}>3 — сравнить и усреднить</option></select></label>
             </div>
-            <p className="hint" id="alignPassesHint">После основной расстановки — проверка слабых участков. Готовые и ручные тайминги защищены; улучшение не гарантировано.</p>
+            <p className="hint" id="alignPassesHint">Каждый проход заново ищет строки и уточняет слова с другим аудиоконтекстом. Совпавшие времена усредняются; спорные и ручные тайминги сохраняются.</p>
             <details className="align-advanced" id="alignAdvanced"><summary>Настроить модели вручную</summary>
               <div className="align-model-fields">
                 <label className="fld">Выделение вокала<select id="alignSeparator" aria-describedby="alignSepHint" value={modelOptions.sep} onChange={e => setModelOptions({ sep: e.target.value as typeof modelOptions.sep })}><option value="htdemucs">HTDemucs</option><option value="roformer">MelBand-RoFormer</option><option value="kim-vocal-2">MDX-Net Kim Vocal 2</option></select></label>
@@ -77,7 +77,7 @@ export function AlignPanel() {
                 <p className="hint" id="alignTimingHint">wav2vec2 — старт для русского и английского; MMS-FA — другие языки или сравнение на той же фразе. Эти модели расставляют известные слова.</p>
               </details>
             </details>
-            <details className="align-workflow-help"><summary>Как работают проходы и защита разметки</summary><p className="hint">Поиск строк находит опорные фразы готового текста. Дополнительные проверки включают этот поиск даже при выключенном флажке, обрабатывают только слабые участки и пропускаются, если кандидатов нет. Варианты требуют прослушивания; ручная разметка и готовые фразы сохраняют защиту. При отдельном поиске новых бэков настройка задаёт 1, 2 или 3 прохода распознавания.</p></details>
+            <details className="align-workflow-help"><summary>Как работают проходы и защита разметки</summary><p className="hint">2–3 прохода включают поиск готовых строк по всей песне. Затем слова уточняются по каждому найденному варианту. Усредняются только близкие границы при согласии большинства проходов: разные повторы не смешиваются. Бэки проверяются по собственному тексту. Ручные и готовые тайминги защищены. Поиск новых бэк-фраз — отдельная операция с проверкой перед добавлением.</p></details>
             <div className="align-backing-actions">
               <button id="btnAlignExistingBacking" disabled={!S.audioBlob || !S.lines.some(l => l.bg?.text.trim())} onClick={() => { closeAlignPanel(); void alignExistingBacking(); }}>Уточнить тайминги введённых бэков</button>
               <button id="btnDetectBacking" disabled={!S.audioBlob || !S.lines.length} onClick={() => { closeAlignPanel(); void autoAlign('backing'); }}>Найти новые бэки по аудио</button>

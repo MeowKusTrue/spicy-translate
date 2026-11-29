@@ -15,7 +15,7 @@ const fraction = (value: number) => Number.isFinite(value) ? Math.max(0, Math.mi
 
 export function audioStageFraction(state: AudioProgressState | null): number {
   if (!state) return 0;
-  if ((state.stage === 'recover' || state.stage === 'backing') && state.pass && state.passTotal && state.passTotal > 0) {
+  if ((state.stage === 'recover' || state.stage === 'backing' || state.stage === 'locate') && state.pass && state.passTotal && state.passTotal > 0) {
     const current = state.total > 0 ? fraction(state.done / state.total) : 1;
     return fraction((state.pass - 1 + current) / state.passTotal);
   }

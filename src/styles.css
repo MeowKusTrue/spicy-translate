@@ -845,3 +845,8 @@ main.page-text>.col:nth-child(2) { display:none; }
 .textcard .textab .gut div { height:28px; }
 .textcard .textab textarea:focus-visible { outline:2px solid var(--acc); outline-offset:-2px; }
 .textcard [aria-pressed=true] { border-color:var(--acc); color:var(--acc); }
+
+.alignment-review-inline { flex-shrink:0; padding:8px 20px; border-bottom:1px solid var(--border); background:var(--bg); }
+.alignment-review-inline > .row { gap:12px; flex-wrap:wrap; }
+.alignment-review-inline .alignment-review { width:100%; max-height:40dvh; overflow:auto; }
+.alignment-review-inline .alignment-candidates { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:12px; padding:0 20px; }
