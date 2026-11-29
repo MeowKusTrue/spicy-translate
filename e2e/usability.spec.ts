@@ -70,7 +70,7 @@ test('simple editor hides advanced commands, keeps editing available and remembe
   await page.locator('#nav-sync').click();
   await page.locator('#btnSimpleEditor').click();
   await expect(page.locator('#btnSimpleEditor')).toHaveAttribute('aria-pressed','true');
-  await expect(page.locator('#btnFitEveryLine')).toBeHidden();
+  await expect(page.locator('#btnFitEveryLine')).toBeVisible();
   await expect(page.locator('#btnEditorCommands')).toBeHidden();
   await expect(page.locator('#btnQuickSyllables')).toBeVisible();
   await page.locator('#ln0 .t').click(); await page.locator('#pl0').dblclick();

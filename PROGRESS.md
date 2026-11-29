@@ -80,3 +80,4 @@ SEA API26 и новый UI проверены на отдельном порту
 - Source line lane now sits at top; audio extends to canvas bottom. Separate audio boundary prevents line hit-testing at bottom. Adjusted resize borders, line drop and box-selection bounds; hidden strip has no hit area.
 - Toolbar Строки toggle persists independently of editor sidebar. Headers/audio raster follow new geometry.
 - typecheck,395unit,build,SEA/API27 sandbox passed;5 timeline e2e passed, strengthened seek-click+unchanged-project+visibility/reload scenario passed separately. Live project untouched.
+- Follow-up in same release: Подогнать все строки quick action stays visible with tools closed and in simple mode; updated visibility expectations.

@@ -154,7 +154,7 @@ export function EditorToolbar() {
         <button className="sm" id="btnGraphitePreview" aria-pressed={view === 'preview'} onClick={() => { setView('preview'); ls.set('graphiteView', 'preview'); window.dispatchEvent(new Event('graphite-view-change')); }}>Просмотр</button>
       </div>}
       <button id="btnSimpleEditor" className="sm" aria-pressed={simple} onClick={changeLayout}>{simple ? 'Все инструменты' : 'Упростить вид'}</button>
-      <button hidden={minimal} id="btnFitEveryLine" className="sm" disabled={!!S.editDraft && S.editDraft.owner !== 'preview'} onClick={() => fitLines()}>Подогнать все строки</button>
+      <button id="btnFitEveryLine" className="sm" disabled={!!S.editDraft && S.editDraft.owner !== 'preview'} onClick={() => fitLines()}>Подогнать все строки</button>
       <button id="btnQuickSyllables" className="sm" disabled={!!S.editDraft && S.editDraft.owner !== 'preview'} onClick={openSyllableReview}>По слогам</button>
       <span className="quick-divider" />
       <button id="btnToggleLines" className="sm" aria-pressed={linesShown()} onClick={toggleLines}>Строки</button>

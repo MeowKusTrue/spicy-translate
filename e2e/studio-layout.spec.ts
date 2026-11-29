@@ -15,7 +15,7 @@ test.beforeEach(async({page,request})=>{
 test('new default has focused actions, classic switch persists and karaoke settings/content survive',async({page})=>{
   await expect(page.locator('html')).toHaveAttribute('data-layout','studio');
   await expect(page.locator('#btnStudioExport')).toHaveText('Проверить и экспортировать');
-  await expect(page.locator('#btnFitEveryLine')).toBeHidden();
+  await expect(page.locator('#btnFitEveryLine')).toBeVisible();
   await expect(page.locator('#syncLines')).toBeHidden();
   await expect(page.locator('#btnEditorCommands')).toBeVisible();
   await page.locator('#ln0 .t').click();

@@ -223,7 +223,6 @@ html[data-layout="studio"] .editor-quickbar {
 }
 html[data-layout="studio"] .editor-quickbar #btnSimpleEditor { display: none; }
 html[data-layout="studio"] #btnEditorCommands { display: inline-flex; align-items: center; }
-html[data-layout="studio"]:not([data-editor-tools="open"]) #btnFitEveryLine,
 html[data-layout="studio"]:not([data-editor-tools="open"]) #btnQuickProperties,
 html[data-layout="studio"]:not([data-editor-tools="open"]) #selectionBar { display: none; }
 html[data-layout="studio"] .editor-commands {
