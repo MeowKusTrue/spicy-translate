@@ -24,8 +24,8 @@ function waveHit(mx: number, my: number): Hit {
   // borders between lanes: drag = taller / shorter
   if (Math.abs(my - (G.bY - 1.5)) <= 3) return { type: 'split', t, which: 'm' };
   if (Math.abs(my - (G.wY - 1.5)) <= 3) return { type: 'split', t, which: 'b' };
-  if (Math.abs(my - (G.lY - 1)) <= 3) return { type: 'split', t, which: 'l' };
-  if (my >= G.lY - 1 && my <= G.lY + G.lH + 1) { // the line in that band row
+  if (W.showLines && Math.abs(my - (G.mY - 1.5)) <= 3) return { type: 'split', t, which: 'l' };
+  if (W.showLines && my >= G.lY - 1 && my <= G.lY + G.lH + 1) { // the line in that band row
     const row = clamp(Math.floor((my - G.lY) / (G.lH / W.nr)), 0, W.nr - 1);
     const le = lineEdgeAt(S.lines, t, 6 / W.px, W.rows, row); if (le) return { type: 'ledge', t, i: le.i, edge: le.edge }; // an end of a line: drag = longer / shorter
     let i = -1; S.lines.forEach((l, k) => { if (W.rows[k] === row && t >= l.t && t <= l.end) i = k; });
@@ -225,7 +225,7 @@ export function setupWave(cv: HTMLCanvasElement) {
       if (d.type === 'pan') { navigateTimeline(d.start0 - (mx - d.x0) / W.px); cv.style.cursor = 'grabbing'; return; }
       const traw = tAt(mx);
       if (d.type === 'ledge') { moveLineEdge(d.l, d.edge, snapOne(traw, d.cands.filter((c: number) => c !== (d.edge === 'a' ? d.l.t : d.l.end)))); cv.style.cursor = 'ew-resize'; refreshPreviewLine(S.lines.indexOf(d.l)); drawWave(); return; }
-      if (d.type === 'split') { LANES[d.which as 'm'] = Math.round(d.v0 + (d.which === 'l' ? -1 : 1) * (my - d.y0)); cv.style.cursor = 'row-resize'; drawWave(); return; }
+      if (d.type === 'split') { LANES[d.which as 'm'] = Math.round(d.v0 + (my - d.y0)); cv.style.cursor = 'row-resize'; drawWave(); return; }
       if (d.type === 'box') { d.x1 = mx; d.y1 = my; drawWave(); return; }
       if (d.type === 'mmove' || d.type === 'mcopy') { // the first word of the pick snaps, the rest keep their spacing
         const a = snapOne(d.lo + traw - d.t0, d.cands); d.d = Math.max(-d.lo, a - d.lo);
@@ -240,7 +240,7 @@ export function setupWave(cv: HTMLCanvasElement) {
         cv.style.cursor = 'copy'; drawWave(); return;
       }
       if (d.type === 'line' && d.src) { // Alt-copy over another line in the band = give it this timing
-        const t = W.start + mx / W.px, inBand = my >= W.G.lY - 2 && my <= W.G.lY + W.G.lH + 2;
+        const t = W.start + mx / W.px, inBand = W.showLines && my >= W.G.lY - 2 && my <= W.G.lY + W.G.lH + 2;
         d.onto = inBand ? S.lines.findIndex(l => l !== d.l && l !== d.src && t >= l.t && t <= l.end) : -1;
         cv.style.cursor = 'copy';
       }
@@ -285,7 +285,7 @@ export function setupWave(cv: HTMLCanvasElement) {
       if (d.type === 'box') { // pick every word whose block meets the box; a box only over the wave picks both tracks
         const t0 = W.start + Math.min(d.x0, d.x1) / W.px, t1 = W.start + Math.max(d.x0, d.x1) / W.px, y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1);
         const lanes = (['main', 'bg'] as Lane[]).filter(l => { const [y, hh] = laneY(l); return y1 >= y && y0 <= y + hh; });
-        const G = W.G, band = y1 >= G.lY && y0 <= G.lY + G.lH, onlyBand = band && y0 >= G.lY - 2, hh = G.lH / W.nr;
+        const G = W.G, band = W.showLines && y1 >= G.lY && y0 <= G.lY + G.lH, onlyBand = band && y0 >= G.lY - 2 && y1 <= G.lY + G.lH + 2, hh = G.lH / W.nr;
         const words = onlyBand ? [] : W.boxes.filter(b => b.real && b.b >= t0 && b.a <= t1 && (!lanes.length || (lanes.includes(b.lane) && y1 >= b.y && y0 <= b.y + b.h))).map(b => ({ i: b.i, k: b.k, layer: b.layer }));
         W.multi = d.add ? [...W.multi, ...words.filter(q => !W.multi.some(m => m.i === q.i && m.k === q.k && m.layer === q.layer))] : words;
         if (band) { // lines whose bar in the band meets the box

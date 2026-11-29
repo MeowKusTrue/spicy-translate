@@ -27,3 +27,22 @@ test('invalid auto-save keeps the draft; keyboard zoom and manual navigation kee
 test('switching to playback saves the changed preview and executes the first click',async({page,request})=>{
  await page.locator('#ln0 .t').click();await page.locator('#pl0').dblclick();await page.locator('#previewEditText').fill('новое море');await page.locator('#btnPlay').click();await expect(page.locator('#previewEditText')).toHaveCount(0);await expect(page.locator('#btnPlay')).toHaveText('❚❚');await expect.poll(async()=>(await(await request.get('/api/project')).json()).project.lines[0].text).toBe('новое море');await page.locator('#btnPlay').click();
 });
+
+test('phrase strip is above words, can be hidden persistently and never catches bottom audio drags',async({page,request})=>{
+ const phrases=page.locator('.phrases-heading'), main=page.locator('.main-heading'), wave=page.locator('#wave');
+ await expect(phrases).toBeVisible();
+ const phraseBox=(await phrases.boundingBox())!, mainBox=(await main.boundingBox())!;
+ expect(phraseBox.y+phraseBox.height).toBeLessThanOrEqual(mainBox.y);
+ const before=(await(await request.get('/api/project')).json()).project.lines;
+ const box=(await wave.boundingBox())!;
+ await page.mouse.click(box.x+300,box.y+box.height-12);
+ await expect.poll(()=>page.locator('#seek').inputValue().then(Number)).toBeGreaterThan(0);
+ await page.mouse.move(box.x+200,box.y+box.height-12); await page.mouse.down();
+ await page.mouse.move(box.x+250,box.y+box.height-12,{steps:4}); await page.mouse.up();
+ expect((await(await request.get('/api/project')).json()).project.lines).toEqual(before);
+ const toggle=page.locator('#timelineLines'); await toggle.click();
+ await expect(toggle).toHaveAttribute('aria-pressed','false'); await expect(phrases).toHaveCount(0);
+ await page.reload(); await page.locator('#nav-sync').click();
+ await expect(toggle).toHaveAttribute('aria-pressed','false'); await expect(phrases).toHaveCount(0);
+ await toggle.click(); await expect(phrases).toBeVisible();
+});

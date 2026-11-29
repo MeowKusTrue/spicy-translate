@@ -75,3 +75,8 @@ SEA API26 и новый UI проверены на отдельном порту
 - Shared text normalization inserts syllable bars after letter hyphens across input/import/project load/export and all vocal/language layers. Typographic/nonbreaking hyphens supported; dashes/numeric ranges unchanged.
 - Splits only affected legacy word intervals, marks estimated boundaries as auto, clears stale confidence/approval; preserves adjacent spans and existing syllable timing.
 - Validation: typecheck,393 unit tests,build,SEA/API27 sandbox;3 punctuation/reflow browser checks plus dedicated hyphen input+reload test passed. Windows build first exhausted memory; retrying single-job without concurrent browser checks.
+
+## 2026-11-29 — 1.9.6: timeline phrase strip above words and persistent visibility
+- Source line lane now sits at top; audio extends to canvas bottom. Separate audio boundary prevents line hit-testing at bottom. Adjusted resize borders, line drop and box-selection bounds; hidden strip has no hit area.
+- Toolbar Строки toggle persists independently of editor sidebar. Headers/audio raster follow new geometry.
+- typecheck,395unit,build,SEA/API27 sandbox passed;5 timeline e2e passed, strengthened seek-click+unchanged-project+visibility/reload scenario passed separately. Live project untouched.

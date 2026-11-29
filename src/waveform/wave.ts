@@ -1,3 +1,4 @@
+import { timelineLaneGeometry } from '../core/timelineLanes.ts';
 // Waveform canvas: state W, peaks, drawing, zoom.
 import { timelineExtent, timelineView, zoomTimeline, fitTimeline, timelineTick, mmss, plainW, secCategory, sectionsOf, type Section } from '../core/index.ts';
 import { JOIN, bandRows as coreBandRows, lineAt as coreLineAt, trackRows, type Layer } from '../core/index.ts';
@@ -13,9 +14,9 @@ export type Lane = 'main' | 'bg';
 type Spec = { data: Uint8Array; cols: number; lod: SpectralLevel[]; tiles: Map<string, HTMLCanvasElement> };
 export type Box = { i: number; k: number; a: number; b: number; y: number; h: number; real: boolean; g: boolean; lane: Lane; layer: Layer };
 export const W = {
-  viewportDirty: true, follow: true, seekPending: false,
+  showLines: ls.get('timelineLines', '1') !== '0', viewportDirty: true, follow: true, seekPending: false,
   peaks: null as Float32Array | null, pps: 200, px: 140, start: 0,
-  G: { mY: 3, mH: 44, bY: 50, bH: 32, wY: 85, lY: 140, lH: 24 }, rows: [] as number[], nr: 1,
+  G: { mY: 3, mH: 44, bY: 50, bH: 32, wY: 85, lY: 140, lH: 24, aEnd: 180 }, rows: [] as number[], nr: 1,
   wordRows: { main: [] as number[], bg: [] as number[] }, wordN: { main: 1, bg: 1 },
   multi: [] as { i: number; k: number; layer: Layer }[], // words picked with a Shift+drag box / Shift+click
   onsets: [] as number[], // note attacks found in the waveform (magnet targets)
@@ -132,11 +133,7 @@ export const LANES: typeof LANES_DEF = (() => { try { return { ...LANES_DEF, ...
 function geo(h: number) {
   let mH = clamp(LANES.m, 22, 200), bH = clamp(LANES.b, 16, 160), lH = clamp(LANES.l, 16, 90);
   mH = Math.max(mH, W.wordN.main * 30); bH = Math.max(bH, W.wordN.bg * 24);
-  const room = h - 9 - 64, sum = mH + bH + lH; // reserve an audio lane tall enough for source controls
-  if (sum > room) { const k = Math.max(0.3, room / sum); mH *= k; bH *= k; lH *= k; }
-  mH = Math.round(mH); bH = Math.round(bH); lH = Math.round(lH);
-  const mY = 3, bY = mY + mH + 3, wY = bY + bH + 3, lY = h - lH;
-  return { mY, mH, bY, bH, wY, lY, lH };
+  return timelineLaneGeometry(h, mH, bH, lH, W.showLines);
 }
 const laneFont = (hh: number, w = 600) => `${w} ${Math.round(clamp(hh * 0.36, 11, 24))}px system-ui`;
 export const laneLayer = (lane: Lane): Layer => mkLayer(lane === 'bg', isTr(S.layer));
@@ -205,7 +202,7 @@ function renderWave(force: boolean) {
     g.save(); g.beginPath(); g.rect(x1 + 5, y, Math.max(0, x2 - x1 - 8), SEC_H); g.clip();
     g.font = '700 10px system-ui'; g.textBaseline = 'middle'; g.fillStyle = `rgb(${TH.t})`; g.fillText(s.label, stick(x1) + 7, y + SEC_H / 2 + 1); g.restore();
   }
-  if (S.onsetSnap && W.px > 50) { g.fillStyle = `rgba(${TH.t},.35)`; for (const o of waveOnsets()) if (o >= t0 && o <= t1) g.fillRect(X(o), G.lY - 7, 1, 5); } // attacks: magnet ticks
+  if (S.onsetSnap && W.px > 50) { g.fillStyle = `rgba(${TH.t},.35)`; for (const o of waveOnsets()) if (o >= t0 && o <= t1) g.fillRect(X(o), G.aEnd - 7, 1, 5); } // attacks: magnet ticks
   // lanes: the active track is tinted and has a stripe on the left
   const act: Lane = isBg(S.layer) ? 'bg' : 'main';
   for (const lane of ['main', 'bg'] as const) {
@@ -224,7 +221,7 @@ function renderWave(force: boolean) {
   // source lines band (drag = move the whole line with all its words, double click = edit it in the list)
   g.font = '12px system-ui'; g.textBaseline = 'middle';
   const rows = W.rows, nr = W.nr;
-  S.lines.forEach((l, li) => {
+  if (W.showLines) S.lines.forEach((l, li) => {
     if (l.end < t0 || l.t > t1) return;
     const hh = G.lH / nr, y = G.lY + rows[li] * hh;
     const x1 = X(l.t), x2 = X(l.end), ac = l.agent === 'v2' ? TH.a2 : l.agent === 'v1000' ? TH.a : TH.t, other = !!l.agent && l.agent !== 'v1';
@@ -256,7 +253,7 @@ function renderWave(force: boolean) {
         block();
         if (wd.real) {
           g.fillStyle = `rgba(${col},${sel ? .28 : wd.g ? .08 : .15})`; g.fill();
-          if (on) { g.fillStyle = `rgba(${TH.t},.10)`; g.fillRect(x1, G.wY, 1, G.lY - G.wY); }
+          if (on) { g.fillStyle = `rgba(${TH.t},.10)`; g.fillRect(x1, G.wY, 1, G.aEnd - G.wY); }
           g.strokeStyle = `rgba(${col},${sel ? 1 : wd.g ? .35 : .55})`; g.lineWidth = sel ? 2 : 1;
           if (wd.g) g.setLineDash([3,3]); g.stroke(); g.setLineDash([]); g.lineWidth=1;
           g.fillStyle=`rgba(${col},${sel ? 1 : .55})`; g.fillRect(x1+4,y+9,2,Math.max(3,hh-18));
@@ -304,18 +301,18 @@ function renderWave(force: boolean) {
 }
 function drawAudioLayer(g: CanvasRenderingContext2D, start: number, width: number, height: number, dpr: number) {
   const PK=wavePeaks(), SP=S.waveView==='spec'?waveSpec():null, G=W.G;
-  const mid=(G.wY+G.lY-2)/2, amp=(G.lY-2-G.wY)/2-2;
+  const mid=(G.wY+G.aEnd-2)/2, amp=(G.aEnd-2-G.wY)/2-2;
   if (!PK && !SP) {
     g.fillStyle=`rgba(${TH.t},.25)`; g.font='12px system-ui'; g.textBaseline='middle';
     g.fillText('Загрузи аудио (♪ аудио) — тут появится волна',14,mid); return;
   }
-  const key=[width,height,dpr,W.px,G.wY,G.lY,S.waveView,S.waveVoice,TH.t,TH.a,TH.a2].join('/');
+  const key=[width,height,dpr,W.px,G.wY,G.aEnd,S.waveView,S.waveVoice,TH.t,TH.a,TH.a2].join('/');
   if (key!==audioRasterKey || PK!==audioRasterPeaks || SP!==audioRasterSpec ||
     start<audioRasterStart || start+width/W.px>audioRasterStart+2*width/W.px) {
     audioRasterStart=Math.max(0,start-width/W.px*.5);
     audioRaster.width=Math.round(width*2*dpr); audioRaster.height=Math.round(height*dpr);
     const a=audioRaster.getContext('2d')!; a.setTransform(dpr,0,0,dpr,0,0);
-    if(SP)drawSpec(a,SP,audioRasterStart,audioRasterStart+2*width/W.px,G.wY,G.lY-2-G.wY);
+    if(SP)drawSpec(a,SP,audioRasterStart,audioRasterStart+2*width/W.px,G.wY,G.aEnd-2-G.wY);
     if(PK) {
       a.fillStyle=SP?`rgba(${TH.t},.18)`:S.waveVoice&&W.vpeaks?`rgba(${TH.a2},.6)`:`rgba(${TH.a},.55)`;
       for(let x=0;x<width*2;x++) {
@@ -338,7 +335,7 @@ function drawCursor(g: CanvasRenderingContext2D, t: number, w: number, h: number
     if (age < 1) { const fx = X(W.flash.t), col = { F: '110,231,183', G: '182,156,255', H: '255,122,200' }[W.flash.kind]; g.fillStyle = `rgba(${col},${(1 - age).toFixed(2)})`; g.fillRect(fx - 1.5, 0, 3, h); g.font = '800 13px ui-monospace,monospace'; g.textBaseline = 'top'; g.fillText(W.flash.kind, fx + 5, G.wY + 2); }
     else W.flash = null;
   }
-  if (W.snapAt != null && W.drag) { const sx = X(W.snapAt); g.fillStyle = '#ffd166'; g.fillRect(sx - 0.75, 0, 1.5, h); g.font = '11px ui-monospace,monospace'; g.fillText('🧲 ' + W.snapAt.toFixed(3), sx + 5, G.lY - 14); }
+  if (W.snapAt != null && W.drag) { const sx = X(W.snapAt); g.fillStyle = '#ffd166'; g.fillRect(sx - 0.75, 0, 1.5, h); g.font = '11px ui-monospace,monospace'; g.fillText('🧲 ' + W.snapAt.toFixed(3), sx + 5, G.aEnd - 14); }
 }
 export const SEC_Y = 3, SEC_H = 15;
 /** a section's color by its kind: chorus pink, verse green, bridge yellow… */
