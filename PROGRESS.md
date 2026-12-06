@@ -101,3 +101,10 @@ SEA API26 и новый UI проверены на отдельном порту
 - Cleaned37published release bodies and local release docs: removed engineering/test/research provenance, kept user changes and relevant limits. Originals backed up ignored desktop/.build/releases-before-cleanup.json; no history rewrite.
 - Reproduced actual WinError123 '/' using installed audio-separator0.48 under verbatim Windows cwd \\?\D:...; default /tmp fails in os.makedirs, explicit absolute model dir succeeds. All3 separator constructors now get shared native model_file_dir under SPICY_DIR/models/audio-separator.
 - First roadmap slice: safe allowlisted workspace reset, panel defaults/follow/dimensions; keeps project/audio/undo/drafts/font settings. typecheck399unit43Python passed, all3reset e2e passed. Full13-stage roadmap tracked separately; stage2 in progress.
+
+## 2026-12-06 — 1.9.11: contextual toolbar and exact line structure edits
+- Persistent fit/copy/paste/view controls, adjacent paste-mode/source/destination popover. Selected word actions moved beside timeline; transfer stays visible. Existing rhythm/duration/absolute clipboard browser fixture updated for disclosure.
+- Pure split/merge planners preserve exact spans, flags, approvals and four track roles. Explicit companion boundaries, whole-word syllable expansion, section/singer conflict rejection; no timing sort or global fit. Preview/cancel/stale/draft guard, one Undo, window-capture shortcut shield and context-row focus restoration.
+- Timeline resize now persists only the edited lane; overview double-click seeks and starts only if paused.
+- Validation: typecheck,460unit,build;5toolbar/structure browser checks,2modal shortcut checks,8timeline/structure cases passed after correcting test-only selector and rendered-vs-preference height assertions. Follow-up focused rerun confirms both. Reference/live project untouched.
+- Roadmap stages2/3 done. Stage4 verified follow/navigation base and fixes; independent word-lane visibility remains. Stage5 read-only audit found partial-timing inspector, rolling preference, mark/nudge validation and audition-speed defects; not yet implemented. Later roadmap stages remain pending.

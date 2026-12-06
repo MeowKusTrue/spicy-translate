@@ -1,3 +1,4 @@
+import { openLineStructure } from './ui/LineStructure.tsx';
 import { copyTiming, pasteTimingHere, copyWordTiming } from './lineEdit.ts';
 import { openTrackTransfer } from './ui/TrackTransfer.tsx';
 import { AGENTS, selectedAgentRows, setAgent, setWordAgent } from './agents.ts';
@@ -32,6 +33,7 @@ export function openAgentMenu(e: { clientX: number; clientY: number; preventDefa
     item('Копировать ритм строки',copyTiming);
     if(word)item('Копировать время слова',()=>copyWordTiming(i,word.k,word.layer));
     item('Вставить тайминги',pasteTimingHere);
+    item('Разделить / объединить строки…',()=>openLineStructure(i,word));
     item('Перенести строку / бэк / слово…',()=>openTrackTransfer(i,word?.k??0,word?.layer??S.layer));
     item('Для строк целиком',()=>{},true);
     agentMenuItems(item, ids);

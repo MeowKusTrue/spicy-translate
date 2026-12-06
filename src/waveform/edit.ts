@@ -7,7 +7,7 @@ import { agentContextRows, agentMenuItems, openAgentMenu } from '../agentMenu.ts
 // bottom drags a whole line (all its words on every track). Double click edits text in place.
 import { S, clamp, conf, emit, ensureSync, isBg, isTr, ls, mkLayer, r3, spreadLine, toast, wordsOf } from '../state.ts';
 import { protectTiming, lineEdgeAt, moveEdge, moveLineEdge, moveWord, nearest, seqWords as coreSeq, shiftLine, snapSpan, startEdge, startMove, type Layer, type Seq, type WordSync } from '../core/index.ts';
-import { now, playWord, seekTo } from '../audio.ts';
+import { now, play, playWord, seekTo } from '../audio.ts';
 import { buildPreview, refreshPreviewLine } from '../preview.ts';
 import { scheduleSave } from '../persist.ts';
 import { fitLines, selectWord, setLayer, snap, stepSel } from '../sync.ts';
@@ -134,7 +134,7 @@ export function setupMini(cv: HTMLCanvasElement) {
   const at = (e: MouseEvent) => { const r = cv.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1) * songLen(); };
   const go = (e: MouseEvent) => { const w = (document.getElementById('wave')?.clientWidth || 800) / W.px; navigateTimeline(at(e)-w/2); };
   cv.onmousedown = e => { go(e); const mv = (m: MouseEvent) => go(m), up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); }; addEventListener('mousemove', mv); addEventListener('mouseup', up); };
-  cv.ondblclick = e => seekTo(at(e));
+  cv.ondblclick = e => { seekTo(at(e)); if (!S.playing) play(); };
 }
 
 /** wire mouse handling to the canvas; returns cleanup */
@@ -280,7 +280,12 @@ export function setupWave(cv: HTMLCanvasElement) {
     }
     if (W.drag) {
       const d = W.drag; W.drag = null; W.snapAt = null;
-      if (d.type === 'split') { LANES.m = W.G.mH; LANES.b = W.G.bH; LANES.l = W.G.lH; ls.set('lanes', JSON.stringify(LANES)); return; }
+      if (d.type === 'split') {
+        // Other lanes may be hidden or compressed to fit the dock; keep their preferences.
+        const which = d.which as keyof typeof LANES;
+        LANES[which] = { m: W.G.mH, b: W.G.bH, l: W.G.lH }[which];
+        ls.set('lanes', JSON.stringify(LANES)); return;
+      }
       if (d.type === 'wcopy') return dropCopies([{ layer: laneLayer(d.lane), w: d.w, a: d.a, b: d.a + d.len }]);
       if (d.type === 'box') { // pick every word whose block meets the box; a box only over the wave picks both tracks
         const t0 = W.start + Math.min(d.x0, d.x1) / W.px, t1 = W.start + Math.max(d.x0, d.x1) / W.px, y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1);

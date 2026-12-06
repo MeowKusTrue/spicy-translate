@@ -58,3 +58,41 @@ test('section labels never intercept seeking or dragging at the top of audio',as
  await page.mouse.move(box.x+460,box.y+y,{steps:4}); await page.mouse.up();
  expect((await(await request.get('/api/project')).json()).project.lines).toEqual(project.lines);
 });
+
+test('resizing a visible lane preserves the remembered height of hidden phrases',async({page,request})=>{
+ const phrases=page.locator('.phrases-heading');
+ const remembered=await page.evaluate(()=>JSON.parse(localStorage.getItem('lanes')||'{"m":58,"b":42,"l":26}'));
+ await page.locator('#timelineLines').click();
+ const wave=(await page.locator('#wave').boundingBox())!;
+ const border=await page.locator('#timelineTracks').evaluate(e=>{
+  const c=getComputedStyle(e);return parseFloat(c.getPropertyValue('--mY'))+parseFloat(c.getPropertyValue('--mH'));
+ });
+ await page.mouse.move(wave.x+30,wave.y+border);await page.mouse.down();
+ await page.mouse.move(wave.x+30,wave.y+border+15,{steps:5});await page.mouse.up();
+ await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('lanes')||'{}').l)).toBe(remembered.l);
+ expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('lanes')||'{}').m)).not.toBe(remembered.m);
+ await page.reload();await page.locator('#nav-sync').click();
+ await expect(page.locator('#timelineLines')).toHaveAttribute('aria-pressed','false');
+ await page.locator('#timelineLines').click();
+ await expect(phrases).toBeVisible();
+ expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('lanes')||'{}').l)).toBe(remembered.l);
+ expect((await(await request.get('/api/project')).json()).project.lines).toEqual(fixture.lines);
+});
+
+test('overview single click only navigates while double click seeks and starts playback',async({page,request})=>{
+ const rate=8000,frames=rate*20,b=Buffer.alloc(44+frames*2);
+ b.write('RIFF');b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);
+ b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(rate,24);b.writeUInt32LE(rate*2,28);
+ b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(frames*2,40);
+ await page.locator('#fileAudio').setInputFiles({name:'overview.wav',mimeType:'audio/wav',buffer:b});
+ const mini=page.locator('#mini'),box=(await mini.boundingBox())!;
+ await mini.click({position:{x:box.width*.02,y:box.height/2}});
+ await expect(page.locator('#btnPlay')).not.toHaveText('❚❚');
+ await mini.dblclick({position:{x:box.width*.02,y:box.height/2}});
+ await expect(page.locator('#btnPlay')).toHaveText('❚❚');
+ await expect.poll(()=>page.locator('#seek').inputValue().then(Number)).toBeGreaterThan(1);
+ await mini.dblclick({position:{x:box.width*.03,y:box.height/2}});
+ await expect(page.locator('#btnPlay')).toHaveText('❚❚');
+ await page.locator('#btnPlay').click();
+ expect((await(await request.get('/api/project')).json()).project.lines).toEqual(fixture.lines);
+});

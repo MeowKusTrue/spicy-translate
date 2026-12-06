@@ -1,3 +1,4 @@
+import { LineStructure } from './LineStructure.tsx';
 import { useState } from 'react';
 import { TrackTransfer } from './TrackTransfer.tsx';
 import { S, emit, ls, useS } from '../state.ts';
@@ -136,6 +137,7 @@ export function App() {
     <TranscriptionReview />
     <BackingReview />
     <TrackTransfer />
+    <LineStructure />
     <Drop />
   </>;
 }

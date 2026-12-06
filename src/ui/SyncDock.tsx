@@ -1,3 +1,5 @@
+import { openLineStructure } from './LineStructure.tsx';
+import './toolbar-context.css';
 import { timingClipboardInfo, timingPasteMode, setTimingPasteMode } from '../lineEdit.ts';
 import { openTrackTransfer } from './TrackTransfer.tsx';
 import { openAgentMenu } from '../agentMenu.ts';
@@ -5,7 +7,7 @@ import { TimelineTools, TimelineHeaders, TimelinePosition } from './TimelineTool
 import { SelectionBar } from './SelectionBar.tsx';
 import { pickWord } from '../selection.ts';
 // Bottom dock: top bar, waveform, word chips, F/G/H toolbar with "Строка ⋯" and ⚙ menus.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { fmtTime, layerProgress, mmss, parseDur, plainW, units, wordList } from '../core/index.ts';
 import { ReviewBar, WordInspector, inspectorOpen, toggleInspector } from './WordInspector.tsx';
 import { S, displayLine, doubtful, isBg, isTr, layerText, lineState, ls, mkLayer, viewWords, wordsOf, emit } from '../state.ts';
@@ -119,14 +121,105 @@ export function SyncDock() {
 function TimelineSelection() {
   const word = S.sel ? wordLabel(S.sel.i, S.sel.k) : '';
   return <div className="timeline-selection" id="timelineSelection">
-    <div className="timeline-selected"><b>{word ? `«${word}»` : 'Выбери слово на дорожке'}</b><span id="timelineWordTime">{wordInfo()}</span></div>
-    <div className="timeline-word-actions">
-      <button className="sm" aria-label="Предыдущее слово на таймлайне" disabled={!S.sel} onClick={() => stepWord(-1)}>←</button>
-      <button className="sm" aria-label="Следующее слово на таймлайне" disabled={!S.sel} onClick={() => stepWord(1)}>→</button>
+    <div className="timeline-selected"><b>{word ? `«${word}»` : 'Выбери слово на дорожке'}</b><span id="timelineWordTime"><span id="wordInfo">{wordInfo()}</span></span></div>
+    <div className="timeline-word-actions" hidden={!S.sel}>
       <button className="sm" id="timelineListenWord" disabled={!S.sel || !S.hasAudio} onClick={playSel}>Слушать слово</button>
       <button className="sm" id="timelineExactTime" aria-expanded={inspectorOpen()} aria-controls="wordInspector" onClick={toggleInspector}>Точное время</button>
     </div>
+    <fieldset className="timeline-context-actions" hidden={!S.sel} disabled={!!S.editDraft} aria-label="Действия выбранного слова">
+      <WordActions />
+    </fieldset>
   </div>;
+}
+
+function closeMenuOnEscape(event: ReactKeyboardEvent<HTMLDetailsElement>) {
+  if (event.key !== 'Escape') return;
+  event.preventDefault(); event.stopPropagation();
+  event.currentTarget.open = false;
+  event.currentTarget.querySelector('summary')?.focus();
+}
+
+function WordActions() {
+  return (
+    <div className="actions contextual-word-bar" id="wordBar">
+      <span className="grp"><button className="sm ic" id="wbPrev" aria-label="Предыдущее слово на таймлайне" title="Предыдущее слово (A)" onClick={() => stepWord(-1)}>‹</button><button className="sm ic" id="wbNext" aria-label="Следующее слово на таймлайне" title="Следующее слово (D)" onClick={() => stepWord(1)}>›</button></span>
+      <span className="grp marks">
+        <button className="mk kf" id="wbF" title="Жми, когда певец НАЧАЛ слово" onClick={() => mark('F')}><kbd>F</kbd>Начало</button>
+        <button className="mk kg" id="wbG" title="Жми, когда началось СЛЕДУЮЩЕЕ слово: текущее закроется, следующее откроется. Основная клавиша." onClick={() => mark('G')}><kbd>G</kbd>Следующее</button>
+        <button className="mk kh" id="wbH" title="Жми в конце слова, только если дальше пауза / вдох / конец строки" onClick={() => mark('H')}><kbd>H</kbd>Конец</button>
+      </span>
+      <span className="grp">
+        <button className="sm ic" id="wbBack" title="Сдвинуть слово −10 мс (,)" onClick={() => nudgeWord(-0.01)}>−10</button><button className="sm ic" id="wbFwd" title="Сдвинуть слово +10 мс (.)" onClick={() => nudgeWord(0.01)}>+10</button>
+      </span>
+      <span className="grp">
+        <button id="btnTrackTransfer" className="sm" disabled={!S.sel||!!S.editDraft} onClick={()=>openTrackTransfer()}>Перенести…</button>
+        <button className="sm" id="btnJoin" title="Склеить со следующим (M): два слова → один блок, два слога → один" onClick={joinWords}>⛓ Склеить</button>
+        <button className="sm" id="btnSplit" title="Разделить (U): обычное слово → слоги, склеенный блок → слова" onClick={splitWord}>✂ Слоги</button>
+        <details className="menu up" id="timelineLineActions" onKeyDown={closeMenuOnEscape}>
+          <summary className="btn sm">Строка ⋯</summary>
+          <div className="pop">
+            <button className="sm" id="btnSylLine" onClick={syllabifyLine}>✂ Разбить строку на слоги</button>
+            <button className="sm" id="btnCopyTiming" title="Ctrl+Shift+C — запомнить, как размечены слова этой строки" onClick={copyTiming}>⧉ Копировать тайминг строки</button>
+            <button className="sm" id="btnPasteTiming" title="Ctrl+Shift+V — на выделенные строки (или строку выбранного слова); разное число слов — ритм растягивается" onClick={pasteTimingHere}>⧉ Вставить тайминг в строку</button>
+            <button className="sm" id="btnChorus" title="C — та же разметка слов на все строки с таким же текстом (припев), со сдвигом по началу строки" onClick={repeatChorus}>⧉ Тайминг строки → на повторы (C)</button>
+            <button className="sm" id="btnLineStructure" disabled={!S.sel} onClick={()=>S.sel&&openLineStructure(S.sel.i,{k:S.sel.k,layer:S.layer})}>Разделить / объединить…</button>
+            <button className="sm" id="btnFitLine" title="Начало и конец строки = её размеченные слова (полоса строк под волной). Края строки можно и тянуть мышью." onClick={() => fitLines(S.sel?.i)}>⇔ Подогнать строку под слова</button>
+            <button className="sm" id="btnFitAll" onClick={() => fitLines()}>⇔ Подогнать все строки под слова</button>
+            <button className="sm" id="btnLineSpread" onClick={spreadSelLine}>↔ Раскидать слова строки ровно</button>
+            <button className="sm" id="btnAllSpread" onClick={spreadAll}>↔ Раскидать все неразмеченные строки</button>
+            <button className="sm" id="btnLineReset" onClick={resetLine}>⌫ Сбросить строку</button>
+            <button className="sm danger" id="btnLayerClear" onClick={clearLayer}>🗑 Очистить весь слой</button>
+          </div>
+        </details>
+      </span>
+      <details className="menu up" id="timelineMoreWordActions" onKeyDown={closeMenuOnEscape}>
+        <summary className="btn sm">Ещё…</summary>
+        <div className="pop">
+          <button className="sm" id="wbPlay" title="Проиграть слово (ПКМ по слову)" onClick={playSel}>▶ Слушать слово</button>
+          <button className="sm" id="wbReset" title="Сбросить слово (Del)" onClick={resetWord}>⌫ Сбросить слово</button>
+          <span className="grp voice"><small>Голос</small>
+            <button className="sm ic" data-agent="v1" title="Исполнитель 1 — слева (клавиша 1). Выдели строки слева: клик, Shift — диапазон, Ctrl — по одной" onClick={() => setAgent('v1')}>1</button>
+            <button className="sm ic" data-agent="v2" title="Исполнитель 2 — справа (клавиша 2)" onClick={() => setAgent('v2')}>2</button>
+            <button className="sm ic" data-agent="v1000" title="Вместе (клавиша 3)" onClick={() => setAgent('v1000')}>1+2</button>
+          </span>
+          <span className="grp"><button className="sm" id="wbUndo" title="Отменить (Ctrl+Z)" onClick={doUndo}>↶ Отменить</button><button className="sm" id="wbRedo" title="Вернуть (Ctrl+Shift+Z)" onClick={doRedo}>↷ Повторить</button></span>
+        </div>
+      </details>
+    </div>
+  );
+}
+
+function TimingPasteOptions() {
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const outside = (event: PointerEvent) => {
+      const menu = ref.current;
+      if (menu && event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, []);
+  // Match pasteTimingHere's existing exception: after copying a picked source,
+  // clicking another line pastes there even if the source checkbox remains picked.
+  const pickedSource = S.picked.size === 1 && timingClipboardInfo().startsWith(`Строка ${[...S.picked][0] + 1} ·`);
+  const ids = pickedSource && S.sel && !S.picked.has(S.sel.i) ? [S.sel.i]
+    : S.picked.size ? [...S.picked].sort((a, b) => a - b) : S.sel ? [S.sel.i] : [];
+  const track = `${isTr(S.layer) ? 'Перевод' : 'Оригинал'} · ${isBg(S.layer) ? 'Бэк' : 'Основа'}`;
+  const destination = ids.length === 1 ? `строка ${ids[0] + 1}`
+    : ids.length ? `строки ${ids.map(i => i + 1).join(', ')}` : 'выбери строку';
+  return <details className="menu timing-paste-options" id="timingPasteOptions" ref={ref} onKeyDown={closeMenuOnEscape}>
+    <summary className="btn sm" id="btnTimingPasteOptions" aria-label="Параметры вставки таймингов" title="Режим, источник и назначение вставки">Режим ▾</summary>
+    <div className="pop timing-paste-pop">
+      <label htmlFor="timingPasteMode">Режим вставки таймингов</label>
+      <select id="timingPasteMode" value={timingPasteMode} onChange={e => setTimingPasteMode(e.target.value as typeof timingPasteMode)}>
+        <option value="rhythm">Ритм от начала строки</option><option value="duration">Только длительности</option><option value="absolute">Точное время источника</option><option value="cursor">От ползунка</option>
+      </select>
+      <p id="timingPasteSource" role="status">Источник: {timingClipboardInfo()}</p>
+      <p id="timingPasteDestination" aria-live="polite">Куда: {destination} · {track}</p>
+      <small>Время слова из контекстного меню вставляется в выбранное слово. Тайминг строки — в строки назначения.</small>
+      <small>Копировать: Ctrl+Shift+C · Вставить: Ctrl+Shift+V · Отменить: Ctrl+Z</small>
+    </div>
+  </details>;
 }
 
 export function EditorToolbar() {
@@ -158,16 +251,12 @@ export function EditorToolbar() {
       <button id="btnSimpleEditor" className="sm" aria-pressed={simple} onClick={changeLayout}>{simple ? 'Все инструменты' : 'Упростить вид'}</button>
       <button id="btnFitEveryLine" className="sm" disabled={!!S.editDraft && S.editDraft.owner !== 'preview'} onClick={() => fitLines()}>Подогнать все строки</button>
       <button id="btnQuickCopyTiming" className="sm" disabled={!S.sel||!!S.editDraft} onClick={copyTiming}>Копировать ритм</button>
-      <button id="btnQuickPasteTiming" className="sm" disabled={!S.sel||!!S.editDraft} title={timingClipboardInfo()} onClick={pasteTimingHere}>Вставить тайминги</button>
-      <select aria-label="Режим вставки таймингов" value={timingPasteMode} onChange={e=>setTimingPasteMode(e.target.value as typeof timingPasteMode)} style={{width:170}}><option value="rhythm">Ритм от начала строки</option><option value="duration">Только длительности</option><option value="absolute">Точное время источника</option><option value="cursor">От ползунка</option></select>
-      <small role="status">{timingClipboardInfo()}</small>
-      <button id="btnTrackTransfer" className="sm" disabled={!S.sel||!!S.editDraft} onClick={()=>openTrackTransfer()}>Перенести…</button>
-      <button id="btnQuickSyllables" className="sm" disabled={!!S.editDraft && S.editDraft.owner !== 'preview'} onClick={openSyllableReview}>По слогам</button>
+      <button id="btnQuickPasteTiming" className="sm" disabled={(!S.sel && !S.picked.size)||!!S.editDraft} title={timingClipboardInfo()} onClick={pasteTimingHere}>Вставить тайминги</button>
+      <TimingPasteOptions />
       <span className="quick-divider" />
       <button id="btnToggleLines" className="sm" aria-pressed={linesShown()} onClick={toggleLines}>Строки</button>
       <button id="btnToggleTimeline" className="sm" aria-pressed={timelineShown()} onClick={toggleTimeline}>Таймлайн</button>
-      <button hidden={minimal} id="btnQuickProperties" className="sm" aria-pressed={inspect} onClick={toggleInspector}>Свойства</button>
-      <button hidden={!studio && simple} id="btnEditorCommands" className="sm" aria-expanded={tools} aria-controls="editorCommands" onClick={toggleCommands}>{studio ? 'Инструменты и настройки…' : 'Команды и настройки ▾'}</button>
+      <button hidden={!studio && simple} id="btnEditorCommands" className="sm" aria-expanded={tools} aria-controls="editorCommands" onClick={toggleCommands}>{studio ? 'Инструменты…' : 'Команды и настройки ▾'}</button>
       <span className="tseg" title="Что размечаем: перевод или оригинал (T)">
         <button className={isTr(S.layer) ? 'on' : ''} id="segTr" onClick={() => setLayer(mkLayer(isBg(S.layer), true))}>Перевод</button>
         <button className={isTr(S.layer) ? '' : 'on'} id="segOrig" onClick={() => setLayer(mkLayer(isBg(S.layer), false))}>Оригинал</button>
@@ -182,6 +271,8 @@ export function EditorToolbar() {
     {studio ? (tools && <SelectionBar />) : simple ? <p className="hint" style={{ margin: '4px 14px 8px' }}>1. Выбери строку слева. 2. Двойной клик по тексту — правка. 3. Тяни слова на таймлайне — время. Готово? Открой «Экспорт».</p> : <SelectionBar />}
     <fieldset disabled={!!S.editDraft && S.editDraft.owner !== 'preview'} id="editorCommands" className="editor-commands" hidden={(!studio && simple) || !tools}>
     <div className="bar">
+      <button id="btnQuickSyllables" className="sm" disabled={!!S.editDraft && S.editDraft.owner !== 'preview'} onClick={openSyllableReview}>По слогам</button>
+      <button hidden={minimal} id="btnQuickProperties" className="sm" aria-pressed={inspect} onClick={toggleInspector}>Свойства</button>
       <label className="row"><input id="waveHints" type="checkbox" checked={S.waveHints} onChange={e => { S.waveHints = e.target.checked; ls.set('waveHints', S.waveHints ? '1' : '0'); const tip = document.getElementById('waveTip'); if (tip && !S.waveHints) tip.hidden = true; emit(); }} />Подсказки при наведении на таймлайн</label>
       <b className="ttl">Редактор слов</b>
       <button className="sm" id="btnSeparateVoice" disabled={!S.hasAudio || !!S.align || !!S.setup} title="Только выделить и сохранить вокал. Текст и тайминги не меняются." onClick={() => autoAlign('separate')}>Выделить голос</button>
@@ -214,45 +305,6 @@ export function EditorToolbar() {
       </details>
       <button className="sm" id="btnHelp" title="Как размечать" onClick={() => { S.help = !S.help; emit(); }}>?</button>
       <button className="sm" id="btnDockClose" title="Закрыть" onClick={() => toggleDock(false)}>✕</button>
-    </div>
-    <div className="actions" id="wordBar">
-      <span className="grp"><button className="sm ic" id="wbPrev" title="Предыдущее слово (A)" onClick={() => stepWord(-1)}>‹</button><button className="sm ic" id="wbNext" title="Следующее слово (D)" onClick={() => stepWord(1)}>›</button></span>
-      <span className="grp marks">
-        <button className="mk kf" id="wbF" title="Жми, когда певец НАЧАЛ слово" onClick={() => mark('F')}><kbd>F</kbd>Начало</button>
-        <button className="mk kg" id="wbG" title="Жми, когда началось СЛЕДУЮЩЕЕ слово: текущее закроется, следующее откроется. Основная клавиша." onClick={() => mark('G')}><kbd>G</kbd>Следующее</button>
-        <button className="mk kh" id="wbH" title="Жми в конце слова, только если дальше пауза / вдох / конец строки" onClick={() => mark('H')}><kbd>H</kbd>Конец</button>
-      </span>
-      <span className="grp">
-        <button className="sm ic" id="wbBack" title="Сдвинуть слово −10 мс (,)" onClick={() => nudgeWord(-0.01)}>−10</button><button className="sm ic" id="wbFwd" title="Сдвинуть слово +10 мс (.)" onClick={() => nudgeWord(0.01)}>+10</button>
-        <button className="sm ic" id="wbPlay" title="Проиграть слово (ПКМ по слову)" onClick={playSel}>▶</button>
-        <button className="sm ic" id="wbReset" title="Сбросить слово (Del)" onClick={resetWord}>⌫</button>
-      </span>
-      <span className="grp voice"><small>голос</small>
-        <button className="sm ic" data-agent="v1" title="Исполнитель 1 — слева (клавиша 1). Выдели строки слева: клик, Shift — диапазон, Ctrl — по одной" onClick={() => setAgent('v1')}>1</button>
-        <button className="sm ic" data-agent="v2" title="Исполнитель 2 — справа (клавиша 2)" onClick={() => setAgent('v2')}>2</button>
-        <button className="sm ic" data-agent="v1000" title="Вместе (клавиша 3)" onClick={() => setAgent('v1000')}>1+2</button>
-      </span>
-      <span className="grp">
-        <button className="sm" id="btnJoin" title="Склеить со следующим (M): два слова → один блок, два слога → один" onClick={joinWords}>⛓ Склеить</button>
-        <button className="sm" id="btnSplit" title="Разделить (U): обычное слово → слоги, склеенный блок → слова" onClick={splitWord}>✂ Слоги</button>
-        <details className="menu up">
-          <summary className="btn sm">Строка ⋯</summary>
-          <div className="pop">
-            <button className="sm" id="btnSylLine" onClick={syllabifyLine}>✂ Разбить строку на слоги</button>
-            <button className="sm" id="btnCopyTiming" title="Ctrl+Shift+C — запомнить, как размечены слова этой строки" onClick={copyTiming}>⧉ Копировать тайминг строки</button>
-            <button className="sm" id="btnPasteTiming" title="Ctrl+Shift+V — на выделенные строки (или строку выбранного слова); разное число слов — ритм растягивается" onClick={pasteTimingHere}>⧉ Вставить тайминг в строку</button>
-            <button className="sm" id="btnChorus" title="C — та же разметка слов на все строки с таким же текстом (припев), со сдвигом по началу строки" onClick={repeatChorus}>⧉ Тайминг строки → на повторы (C)</button>
-            <button className="sm" id="btnFitLine" title="Начало и конец строки = её размеченные слова (полоса строк под волной). Края строки можно и тянуть мышью." onClick={() => fitLines(S.sel?.i)}>⇔ Подогнать строку под слова</button>
-            <button className="sm" id="btnFitAll" onClick={() => fitLines()}>⇔ Подогнать все строки под слова</button>
-            <button className="sm" id="btnLineSpread" onClick={spreadSelLine}>↔ Раскидать слова строки ровно</button>
-            <button className="sm" id="btnAllSpread" onClick={spreadAll}>↔ Раскидать все неразмеченные строки</button>
-            <button className="sm" id="btnLineReset" onClick={resetLine}>⌫ Сбросить строку</button>
-            <button className="sm danger" id="btnLayerClear" onClick={clearLayer}>🗑 Очистить весь слой</button>
-          </div>
-        </details>
-      </span>
-      <span className="grp"><button className="sm ic" id="wbUndo" title="Отменить (Ctrl+Z)" onClick={doUndo}>↶</button><button className="sm ic" id="wbRedo" title="Вернуть (Ctrl+Shift+Z)" onClick={doRedo}>↷</button></span>
-      <span id="wordInfo">{wordInfo()}</span>
     </div>
     </fieldset>
     </div>
