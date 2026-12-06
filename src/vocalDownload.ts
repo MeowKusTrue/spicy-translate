@@ -3,6 +3,28 @@ import type { AlignOptions } from './core/autoAlign.ts';
 export type VocalCacheMode = 'auto' | 'generated';
 const flights = new Map<string, Promise<Blob>>();
 
+/** Recover large-response transport failures using bounded, independently retried pieces. */
+async function chunkedVocal(url:string):Promise<Blob> {
+  const chunks:Blob[]=[], step=4*1024*1024;let offset=0,total=Infinity,version='';
+  while(offset<total){
+    let piece:Blob|undefined;
+    for(let attempt=0;attempt<3;attempt++){
+      try{
+        const r=await fetch(url+`&offset=${offset}&length=${step}`,{cache:'no-store'});
+        if(!r.ok)throw Error(`WAV HTTP ${r.status}`);
+        const size=Number(r.headers.get('x-vocal-size')), nextVersion=r.headers.get('x-vocal-version');
+        if(!Number.isSafeInteger(size)||size<=0||size>2**31||!nextVersion)throw Error('Сервер не поддерживает загрузку WAV частями');
+        if(version&&(version!==nextVersion||total!==size))throw Error('Файл вокала изменился во время загрузки');
+        total=size;version=nextVersion;
+        const blob=await r.blob();if(blob.size!==Math.min(step,total-offset))throw Error('Неполная часть WAV');
+        piece=blob;break;
+      }catch(error){if(attempt===2)throw error;}
+    }
+    chunks.push(piece!);offset+=piece!.size;
+  }
+  return new Blob(chunks,{type:'audio/wav'});
+}
+
 async function connectionHint(): Promise<string> {
   try {
     const response = await fetch('/api/version', { cache: 'no-store' });
@@ -38,6 +60,11 @@ async function requestVocal(url: string): Promise<Blob> {
     throw new Error(`Сервер не отдал вокал: ${reason}. Проверь, что выбранная модель действительно завершила выделение.`);
   }
   const health = await connectionHint();
+  if(health.startsWith('Локальный сервер отвечает')) {
+    try { return await chunkedVocal(url); } catch(error) {
+      throw new Error(`${health} Не удалось подключить готовый вокал частями: ${(error as Error).message}. Кэш сохранён; повторное выделение не требуется.`);
+    }
+  }
   throw new Error(`Редактор не получил WAV после 3 попыток: ${reason}. ${health} Восстанови связь и повтори подключение вокала; готовый кэш не будет обрабатываться заново.`);
 }
 

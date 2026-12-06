@@ -17,7 +17,7 @@ export function AlignmentReview() {
     const dock = document.getElementById('dock');
     const measure = () => {
       if (!content.current) return;
-      const bottom = dock?.getClientRects().length ? dock.getBoundingClientRect().top : window.innerHeight;
+      const bottom = window.innerHeight;
       setHeight(Math.max(0, Math.min(320, bottom - content.current.getBoundingClientRect().top - 12)));
     };
     measure();
@@ -28,7 +28,7 @@ export function AlignmentReview() {
   }, [expanded]);
   if (!draft) return null;
   const selected = draft.candidates.filter(c => picked.has(alignmentCandidateKey(c.row, c.layer)) && canApplyAlignmentCandidate(c.row, c.layer)).map(c => ({ row: c.row, layer: c.layer }));
-  return <aside className="alignment-review-inline" id="alignmentReview" aria-label="Спорные тайминги">
+  return <aside className="alignment-review-inline" id="alignmentReview" aria-label="Спорные тайминги" style={expanded?{position:'relative',zIndex:25}:undefined}>
     <div className="row"><button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>Проверить спорные тайминги ({draft.candidates.length})</button><span className="hint">Прежние времена сохранены.</span><button className="sm" onClick={closeAlignmentReview}>Оставить прежние</button></div>
     {expanded &&
     <div className="alignment-review" ref={content} style={{ maxHeight: height }}>

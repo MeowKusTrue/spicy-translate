@@ -3,6 +3,7 @@ import { SHORT_WORD, buildLRC, buildSRT, buildTTML, lintExport, stopLine, type E
 import { S, emit, mainLayerFor, status } from './state.ts';
 import { seekTo } from './audio.ts';
 import { projectJSON, saveText } from './persist.ts';
+import { packAudio } from './portableAudio.ts';
 import { selectWord } from './sync.ts';
 import { toggleDock } from './hotkeys.ts';
 import { centerOnSel } from './waveform/wave.ts';
@@ -48,6 +49,12 @@ export async function toggleCode() { if (S.out == null) { if (!checkExport() || 
 export function saveLRC() { if (!prepareExport() || !S.lines.length) return; saveText(exportFilename(S.meta, 'lrc'), buildLRC(opts())); }
 export function saveSRT() { if (!prepareExport() || !S.lines.length) return; saveText(exportFilename(S.meta, 'srt'), buildSRT(opts())); }
 export function saveProjectFile() { if (!S.lines.length) return; saveText(exportFilename(S.meta, 'spicy.json'), projectJSON(), 'application/json'); }
+export async function saveProjectWithAudio() {
+  if(!S.audioBlob)return status('st2','Сначала подключи аудио.','err');
+  const json=projectJSON(), original=S.audioBlob, name=exportFilename(S.meta,'spicy.json');
+  try { const packedAudio=await packAudio(original);await saveText(name,JSON.stringify({...JSON.parse(json),packedAudio}),'application/json'); }
+  catch(error){status('st2','Не удалось упаковать проект: '+(error as Error).message,'err');}
+}
 
 export function runQa() { S.qa = lintExport(opts()); emit(); }
 /** Full lint and proposed fixes without downloading or fitting line boundaries. */

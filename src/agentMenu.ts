@@ -1,3 +1,4 @@
+import { copyTiming, pasteTimingHere, copyWordTiming } from './lineEdit.ts';
 import { openTrackTransfer } from './ui/TrackTransfer.tsx';
 import { AGENTS, selectedAgentRows, setAgent, setWordAgent } from './agents.ts';
 import { popMenu } from './contextMenu.ts';
@@ -28,6 +29,9 @@ export function openAgentMenu(e: { clientX: number; clientY: number; preventDefa
       item('Для выделенных слов · отдельными фразами',()=>{},true);
       for(const a of AGENTS) item(`Только слова: ${a.id === 'v1000' ? 'Вместе 1+2' : 'Исполнитель '+a.label}`,()=>setWordAgent(a.id,words));
     }
+    item('Копировать ритм строки',copyTiming);
+    if(word)item('Копировать время слова',()=>copyWordTiming(i,word.k,word.layer));
+    item('Вставить тайминги',pasteTimingHere);
     item('Перенести строку / бэк / слово…',()=>openTrackTransfer(i,word?.k??0,word?.layer??S.layer));
     item('Для строк целиком',()=>{},true);
     agentMenuItems(item, ids);

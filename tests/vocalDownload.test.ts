@@ -5,6 +5,20 @@ beforeEach(() => { vi.useFakeTimers(); vi.unstubAllGlobals(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('vocal download recovery', () => {
+  it('recovers a broken large download with checked chunks and retries only a failed chunk',async()=>{
+    const size=4*1024*1024+5;let tail=0;
+    const request=vi.fn(async(url:string)=>{
+      if(url==='/api/version')return {ok:true};
+      if(!url.includes('offset='))throw TypeError('Failed to fetch');
+      const offset=Number(new URL(url,'http://test').searchParams.get('offset'));
+      if(offset>0&&tail++===0)throw TypeError('interrupted');
+      return new Response(new Uint8Array(Math.min(4*1024*1024,size-offset)),{headers:{'x-vocal-size':String(size),'x-vocal-version':'stable'}});
+    });vi.stubGlobal('fetch',request);
+    const result=downloadVocal('1'.repeat(64),'roformer');
+    await vi.runAllTimersAsync();expect((await result).size).toBe(size);
+    expect(request.mock.calls.filter(([url])=>url.includes('offset=0'))).toHaveLength(1);
+    expect(tail).toBe(2);
+  });
   it('retries a transient fetch failure and returns the committed vocal', async () => {
     const vocal = new Blob(['voice']);
     const request = vi.fn()
@@ -39,8 +53,8 @@ describe('vocal download recovery', () => {
     const assertion = expect(pending).rejects.toThrow('Локальный сервер отвечает, но ответ WAV обрывается');
     await vi.runAllTimersAsync();
     await assertion;
-    expect(request).toHaveBeenCalledTimes(4);
-    expect(request).toHaveBeenLastCalledWith('/api/version', { cache: 'no-store' });
+    expect(request).toHaveBeenCalledTimes(7);
+    expect(request).toHaveBeenLastCalledWith(expect.stringContaining('offset=0'), { cache: 'no-store' });
   });
 
   it('preserves the legacy URL when restoring the default cached separator', async () => {

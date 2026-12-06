@@ -247,27 +247,51 @@ function applyRepeatedTiming(i: number, layers?: Layer[]) {
 }
 
 /* ---------- copy one line's word timing onto other lines (Ctrl+Shift+C / Ctrl+Shift+V) ---------- */
-let TCLIP: { rel: { a: number; b: number }[]; from: number } | null = null;
+let TCLIP: { rel: { a: number; b: number }[]; from: number; origin:number; word?:boolean } | null = null;
+export const timingClipboardInfo = () => TCLIP ? `Строка ${TCLIP.from+1} · ${TCLIP.rel.length} слов/слогов` : 'Тайминги не скопированы';
+export let timingPasteMode: 'rhythm'|'duration'|'absolute'|'cursor' = 'rhythm';
+export function setTimingPasteMode(mode: typeof timingPasteMode) { timingPasteMode=mode; emit(); }
+export function copyWordTiming(i:number,k:number,layer:Layer) {
+  const sy=S.lines[i]?.sync?.[layer]?.[k];
+  if(sy?.a==null||sy.b==null)return toast('У слова ещё нет точного времени.','err');
+  TCLIP={rel:[{a:sy.a-S.lines[i].t,b:sy.b-S.lines[i].t}],from:i,origin:S.lines[i].t,word:true}; emit();toast('Время слова скопировано. Выбери «Только длительности», чтобы перенести его длину.','ok');
+}
 export function copyTiming() {
   if (!S.sel) return toast('Выбери слово в размеченной строке.', 'err');
   const rel = timingOf(S.lines[S.sel.i], S.layer);
   if (!rel) return toast('Эта строка размечена не до конца — сначала разметь все её слова.', 'err');
-  TCLIP = { rel, from: S.sel.i };
+  TCLIP = { rel, from: S.sel.i, origin:S.lines[S.sel.i].t }; emit();
   toast(`Тайминг строки ${S.sel.i + 1} скопирован (${rel.length} слов). Выдели строки в списке (клик / Shift / Ctrl) или кликни слово другой строки → Ctrl+Shift+V.`, 'ok');
 }
 /** onto the picked lines (or the line of the selected word), current track; anchored at its first hand-marked word or the line start */
 export function pasteTimingHere() {
   if (!TCLIP) return toast('Сначала скопируй тайминг строки: Ctrl+Shift+C на размеченной строке.', 'err');
-  const ids = S.picked.size ? [...S.picked] : S.sel ? [S.sel.i] : [];
+  const ids = S.sel && S.sel.i !== TCLIP.from && S.picked.size===1 && S.picked.has(TCLIP.from)
+    ? [S.sel.i] : S.picked.size ? [...S.picked] : S.sel ? [S.sel.i] : [];
   if (!ids.length) return toast('Выдели строки, куда вставить тайминг.', 'err');
   snap(); let n = 0;
   for (const i of ids) {
     const l = S.lines[i], k = wordsOf(i, S.layer).length; if (!l || !k) continue;
     const first = l.sync?.[S.layer]?.[0], t0 = first && first.a != null && !first.g ? first.a - TCLIP.rel[0].a : l.t;
-    (l.sync = l.sync || {})[S.layer] = pasteTiming(TCLIP.rel, k, t0); n++;
+    const rel = TCLIP.rel;
+    if(TCLIP.word && S.sel?.i===i) {
+      const current=l.sync?.[S.layer]?.length===k?structuredClone(l.sync[S.layer]!):Array.from({length:k},()=>({a:null,b:null} as import('./core/types.ts').WordSync));
+      const at=S.sel.k, old=current[at];if(!old)continue;
+      const a=timingPasteMode==='absolute'?TCLIP.origin+rel[0].a:timingPasteMode==='cursor'?now():old.a??l.t;
+      if(timingPasteMode==='duration'&&old.a==null)continue;
+      current[at]={a:r3(a),b:r3(a+rel[0].b-rel[0].a),g:1};(l.sync ||= {})[S.layer]=current;
+    } else if(timingPasteMode==='duration') {
+      const current=l.sync?.[S.layer];
+      if(!current||current.length!==k||current.some(w=>w.a==null||w.b==null))continue;
+      (l.sync ||= {})[S.layer]=current.map((w,j)=>({a:w.a,b:r3(w.a!+rel[Math.min(rel.length-1,Math.floor(j*rel.length/k))].b-rel[Math.min(rel.length-1,Math.floor(j*rel.length/k))].a),g:1}));
+    } else {
+      const base=timingPasteMode==='absolute'?TCLIP.origin:timingPasteMode==='cursor'?now()-rel[0].a:t0;
+      (l.sync = l.sync || {})[S.layer] = pasteTiming(rel, k, base);
+    }
+    if(l.approved)delete l.approved[S.layer]; n++;
   }
   if (!n) { S.undo.pop(); return toast('В выделенных строках нет слов на этой дорожке.', 'err'); }
-  afterSyncChange(true);
+  afterSyncChange(true,0,false);
   toast(`Тайминг вставлен в строк: ${n}. Пунктир = авто, проверь на слух. Разное число слов — ритм растянут под них. Ctrl+Z — отмена.`, 'ok');
 }
 

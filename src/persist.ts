@@ -5,15 +5,16 @@ import { punctuationLine } from './core/punctuation.ts';
 import { S, emit, ls, status } from './state.ts';
 import { buildPreview } from './preview.ts';
 import { LIVE, pushLive } from './live.ts';
-import { setLines, setMode } from './load.ts';
+import { setLines, setMode, loadAudioFile } from './load.ts';
 import { audio, pause, clearVoiceAudio } from './audio.ts';
 import { clearProjectWave } from './waveform/wave.ts';
 import { detachFolder } from './folder.ts';
 import { session } from './projectSession.ts';
 import { PREVIEW_EDIT } from './previewEdit.ts';
 import { setPage } from './hotkeys.ts';
-import { clearLastOriginalReference, syncOriginalReference } from './audioCache.ts';
+import { clearLastOriginalReference, syncOriginalReference, originalAudioKey, persistOriginalAudio } from './audioCache.ts';
 import { recentProjects } from './core/projectHistory.ts';
+import { unpackAudio } from './portableAudio.ts';
 function transitionBlocked() { return S.busyAuto || S.busyLlm || S.align || S.setup || S.editDraft || PREVIEW_EDIT.active; }
 
 export const explicitProject = () => ls.get('project:explicit') === '1';
@@ -34,6 +35,7 @@ export async function durableBackup(reason: string) {
   if (!S.lines.length) return;
   const json = projectJSON();
   const rec: Snap = { at: Date.now(), key: trackKey(), title: S.meta.title, artist: S.meta.artist, n: S.lines.length, tr: S.lines.filter(l => l.tr?.trim()).length, reason, json };
+  if(S.audioBlob) { const original=S.audioBlob; if(await persistOriginalAudio(original))rec.audioKey=await originalAudioKey(original); }
   const db = await idb();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction('snaps', 'readwrite');
@@ -112,17 +114,22 @@ function idb() {
 }
 
 /* ---------- snapshots: the project as it was, kept in IndexedDB (auto every 3 min, before anything replaces it) ---------- */
-export interface Snap { id?: number; at: number; key: string; title: string; artist: string; n: number; tr: number; reason: string; json: string }
+export interface Snap { id?: number; at: number; key: string; title: string; artist: string; n: number; tr: number; reason: string; json: string; audioKey?:string }
 let lastSnap = '';
 const pendingSnaps = new Map<string, Promise<void>>();
 /** save the current project (or a given project JSON); identical consecutive snapshots are skipped */
 export async function snapshot(reason: string, json?: string) {
-  const body = json ?? (S.lines.length ? projectJSON() : ''); if (!body || body === lastSnap) return;
-  const pending = pendingSnaps.get(body); if (pending) return pending;
+  const body = json ?? (S.lines.length ? projectJSON() : ''); if (!body) return;
+  const original=S.audioBlob, originalProject=trackKey();
+  const audioHash=original ? await originalAudioKey(original) : '';
+  const identity=body+'\n'+audioHash;
+  if(identity===lastSnap)return;
+  const pending = pendingSnaps.get(identity); if (pending) return pending;
   const write = (async () => {
     try {
       const p = JSON.parse(body), lines: { tr?: string }[] = p.lines || []; if (!lines.length) return;
       const rec: Snap = { at: Date.now(), key: norm((p.meta?.artist || '') + ' - ' + (p.meta?.title || '')), title: p.meta?.title || '', artist: p.meta?.artist || '', n: lines.length, tr: lines.filter(l => l.tr && l.tr.trim()).length, reason, json: body };
+      if(original && rec.key===originalProject && await idbPutAudioRecords([['content:original:'+audioHash,original]]))rec.audioKey=audioHash;
       const db = await idb();
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction('snaps', 'readwrite');
@@ -131,12 +138,12 @@ export async function snapshot(reason: string, json?: string) {
         tx.objectStore('snaps').add(rec);
       });
       // Failed writes must stay retryable. Request success alone is not a committed backup.
-      lastSnap = body;
+      lastSnap = identity;
       // History is never pruned implicitly.
     } catch {}
   })();
-  pendingSnaps.set(body, write);
-  try { await write; } finally { pendingSnaps.delete(body); }
+  pendingSnaps.set(identity, write);
+  try { await write; } finally { pendingSnaps.delete(identity); }
 }
 export async function listSnaps(): Promise<Snap[]> {
   try { const db = await idb(); return await new Promise(res => { const q = db.transaction('snaps').objectStore('snaps').getAll(); q.onsuccess = () => res((q.result as Snap[]).sort((a, b) => b.at - a.at)); q.onerror = () => res([]); }); } catch { return []; }
@@ -154,6 +161,11 @@ export async function restoreSnap(s: Snap) {
   catch (e) { status('st1', 'Не удалось сохранить текущий проект: ' + (e as Error).message, 'err'); return; }
   ls.set('project:explicit', '1');
   loadProject(s.json); saveProject();
+  const opened=session.generation;
+  const blob=s.audioKey ? await idbGet('content:original:'+s.audioKey) : await idbGet(s.key);
+  if(opened!==session.generation)return;
+  if(blob && (!s.audioKey || await originalAudioKey(blob)===s.audioKey))await loadAudioFile(blob,true);
+  if(opened!==session.generation)return;
   status('st1', `Вернул снимок «${s.title || 'без названия'}» от ${new Date(s.at).toLocaleString()}. Предыдущее состояние тоже в снимках.`, 'ok');
 }
 /** Resolve only after the whole write transaction commits (request success is not durability). */
@@ -181,6 +193,7 @@ export function projectJSON() {
 /** keep = the same song updated by the agent: undo, layer, selection and playhead stay */
 export function loadProject(txt: string, keep?: boolean) {
   const p = JSON.parse(txt); if (!p.lines) throw new Error('это не проект Spicy Translate');
+  const embedded=!keep ? unpackAudio(p.packedAudio) : null;
   if (!Array.isArray(p.lines)) throw new Error('Некорректный проект');
   const lines = p.lines.map((l: any) => {
     if (!l || typeof l.text !== 'string' || !Number.isFinite(l.t) || !Number.isFinite(l.end)) throw new Error('Некорректная строка проекта');
@@ -194,6 +207,11 @@ export function loadProject(txt: string, keep?: boolean) {
   setLines(lines, 0, keep, true);
   buildPreview(); status('st1', `Проект загружен: строк ${S.lines.length}`, 'ok');
   if (!keep) scheduleSave();
+  if(embedded) {
+    const generation=session.generation;
+    void Promise.resolve().then(()=>{if(generation===session.generation)return loadAudioFile(embedded,true);})
+      .catch(error=>status('st1','Проект открыт, но аудио не подключилось: '+(error as Error).message,'err'));
+  }
 }
 type Picker = (o: object) => Promise<{ createWritable(): Promise<{ write(d: string): Promise<void>; close(): Promise<void> }> }>;
 /**

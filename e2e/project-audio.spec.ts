@@ -1,0 +1,20 @@
+import {expect,test} from '@playwright/test';
+const wav=Buffer.alloc(44+32000);wav.write('RIFF');wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(16000,24);wav.writeUInt32LE(32000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(32000,40);
+test('packed project opens its audio, history restores it and optional export embeds the same bytes',async({page,request})=>{
+ const project={v:1,meta:{title:'Packed song',artist:'Test',lang:'ru',mode:'original',md:[]},lines:[{t:0,end:1,text:'слово',tr:''}],packedAudio:{data:wav.toString('base64'),type:'audio/wav',name:'track.wav'}};
+ await request.put('/api/project?by=page',{data:{...project,packedAudio:undefined}});
+ await page.addInitScript(()=>{localStorage.setItem('helpSeen','1');localStorage.setItem('workspaceLayout','classic');Object.defineProperty(window,'showSaveFilePicker',{value:undefined});});
+ await page.route('**/api/align/vocals?*',r=>r.fulfill({status:404,json:{error:'нет'}}));
+ await page.goto('/');await page.locator('#nav-export').click();
+ await page.locator('#fileProj').setInputFiles({name:'packed.spicy.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
+ await expect(page.locator('#btnProjPack')).toBeEnabled();
+ const download=page.waitForEvent('download');await page.locator('#btnProjPack').click();
+ const path=await(await download).path();const {readFile}=await import('node:fs/promises');
+ const packed=JSON.parse(await readFile(path!,'utf8'));expect(Buffer.from(packed.packedAudio.data,'base64')).toEqual(wav);
+ await page.locator('#nav-track').click();await page.locator('#btnSnapNow').click();
+ await expect(page.getByRole('button',{name:'Вернуть',exact:true}).first()).toBeVisible();
+ await page.locator('#btnNewProject').click();
+ await page.getByRole('button',{name:'Вернуть',exact:true}).first().click();
+ await page.locator('#nav-sync').click();await expect(page.locator('#playbackSource')).toBeEnabled();
+ await page.locator('#nav-export').click();await expect(page.locator('#btnProjPack')).toBeEnabled();
+});

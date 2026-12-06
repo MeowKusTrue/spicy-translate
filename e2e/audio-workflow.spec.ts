@@ -17,7 +17,8 @@ test('recovered lyrics require review, retain translation, support playback and 
  const current=async()=> (await(await request.get('/api/project')).json()).project;
  await page.goto('/');await page.locator('#fileAudio').setInputFiles({name:'source.wav',mimeType:'audio/wav',buffer:original});
  await page.locator('#nav-sync').click();await page.locator('#btnEditorCommands').click();await page.locator('#btnAutoAlign').click();
- const dialog=page.getByRole('dialog',{name:'Восстановление пропущенных строк'});
+ const dialog=page.locator('#alignmentReview');
+ await dialog.getByRole('button',{name:/Проверить спорные/}).click();
  await expect(dialog).toBeVisible();await expect(dialog).toContainText('Строка 1');await expect(dialog).toContainText('known text');
  await expect(dialog.getByRole('button',{name:'Применить',exact:true})).toBeEnabled();
  await page.screenshot({path:test.info().outputPath('alignment-review.png')});

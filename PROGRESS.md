@@ -90,3 +90,9 @@ SEA API26 и новый UI проверены на отдельном порту
 - New shared transfer dialog reachable via persistent top quick action and right-click. Swap lead/backing with parallel text and protection; occupied lead/backing swap roles safely. Existing linkBacking now transfers approval and clones input before editing.
 - Boundary-word join expands to whole lexical word including syllables, copies exact spans/metadata, keeps neighbouring text order and other language, deletes only genuinely empty source rows without section boundary. Rejects incompatible singers. No auto-fit after mutation; one undo snapshot.
 - Validation typecheck,398unit,build;browser roundtrip role conversion, join/undo, backing reassignment/undo passed. SEA/API27 sandbox passed. Live user project untouched.
+
+## 2026-12-06 — 1.9.9: timing clipboard, vocal download/model correctness, durable project audio
+- Quick timing clipboard visible source and modes rhythm/duration/absolute/cursor; per-word context copy; fix stale source-row selection, explicit target protection invalidation and no global fit.
+- WAV recovery uses bounded4MiB slices with size/version checks and per-piece retry after full response failure. Server validates slices. Explicit separator ignores wrong-model fallback cache, Python strict separation surfaces original model error.
+- Snapshots store exact content-addressed audio reference; restore loads original+cached voice; identical JSON/new audio no longer dedups as same snapshot. Optional portable .spicy.json embeds original audio, validated before destructive load; local snapshots do not duplicate blob bytes.
+- typecheck399unit42Python;2Nodeintegration;8audio/copy/project browser cases passed after fixing old modal expectation and small-screen inline review hit layering. Project history case also passed in initial group. SEA/API28 sandbox verified. No live project/model runs modified.

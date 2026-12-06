@@ -13,7 +13,7 @@ import { selectWord, snap, doUndo, doRedo } from '../sync.ts';
 import { CompactLines } from './CompactLines.tsx';
 import { ModePicker } from './Studio.tsx';
 import { LANGS, applyPaste, autoTranslate, clearTr, copyPrompt, llmTranslate } from '../translate.ts';
-import { copyTTML, download, gotoQa, reviewProject, saveLRC, saveProjectFile, saveSRT, toggleCode } from '../exporting.ts';
+import { copyTTML, download, gotoQa, reviewProject, saveLRC, saveProjectFile, saveProjectWithAudio, saveSRT, toggleCode } from '../exporting.ts';
 import { drawWave } from '../waveform/wave.ts';
 import { openRecording } from '../recording.ts';
 import { agentOf, clearPicked, cycleAgent, pickLine } from '../agents.ts';
@@ -290,6 +290,7 @@ export function ExportCard() {
     <div className="row" style={{ marginTop: 8, flexWrap: 'wrap' }}>
       <button className="sm" id="btnLrc" onClick={saveLRC}>LRC</button><button className="sm" id="btnSrt" onClick={saveSRT}>SRT (субтитры)</button>
       <button className="sm" id="btnProjSave" onClick={saveProjectFile}>Сохранить проект</button>
+      <button className="sm" id="btnProjPack" disabled={!S.audioBlob} onClick={saveProjectWithAudio}>Проект с аудио…</button>
       <button className="sm" id="btnRecordVideo" disabled={!S.hasAudio} onClick={openRecording}>Записать видео · 9:16 / 1:1 / 16:9</button>
       <label className="btn sm" style={{ padding: '6px 10px', fontSize: 12.5 }} title="Проект .spicy.json или готовый TTML (тайминги, бэки, секции)">Открыть проект / TTML<input type="file" id="fileProj" accept=".json,.ttml,.xml,.lrc" hidden
         onChange={e => { const f = e.target.files?.[0]; if (f) openLyricsFile(f); e.target.value = ''; }} /></label>

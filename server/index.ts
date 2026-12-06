@@ -158,7 +158,7 @@ async function setupAlign(want?: Backend) {
   step('готово', 100); SETUP.done = true;
 }
 /** bump when the editor needs new server endpoints (3: auto-timing install / GPU / open folder) */
-const API = 27; // 27: full recognition passes and consensus word timing · 26: optional bounded multi-pass alignment and pass progress · 25: generated-only vocal downloads after explicit separation · 24: Kim Vocal 2 separator · 23: review-only acoustic recovery candidates · 22: explicit empty-track transcription from cached vocal · 21: independent separation/words and durable keyed audio · 20: ASR location of known lyric lines · 15: original project/export mode · 14: moved data paths and GPU memory · 13: selectable ASR / aligner and backing candidates · 4: /api/yield, --auto-exit, /api/bye · 5: /api/genius · 6: /api/genius/writers · 7: + album · 8: auto-timing transcribe / cancel / stage progress · 9: shared Python, no worktree prototypes · 10: install pins torch, Python found without LOCALAPPDATA · 11: installs noted for each other (python-path.txt) · 12: /api/spell
+const API = 28; // 27: full recognition passes and consensus word timing · 26: optional bounded multi-pass alignment and pass progress · 25: generated-only vocal downloads after explicit separation · 24: Kim Vocal 2 separator · 23: review-only acoustic recovery candidates · 22: explicit empty-track transcription from cached vocal · 21: independent separation/words and durable keyed audio · 20: ASR location of known lyric lines · 15: original project/export mode · 14: moved data paths and GPU memory · 13: selectable ASR / aligner and backing candidates · 4: /api/yield, --auto-exit, /api/bye · 5: /api/genius · 6: /api/genius/writers · 7: + album · 8: auto-timing transcribe / cancel / stage progress · 9: shared Python, no worktree prototypes · 10: install pins torch, Python found without LOCALAPPDATA · 11: installs noted for each other (python-path.txt) · 12: /api/spell
 /* ---------- Genius (lyrics makers take the text from there). No CORS for pages, so the server fetches them. ---------- */
 const GH = { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36', 'accept-language': 'en-US,en;q=0.9' };
 type GeniusHit = { id: number; title: string; artist: string; url: string; art: string };
@@ -227,6 +227,7 @@ function cachedVocal(key: string, sep: string, generatedOnly = false): { file: s
     if (committed(file, file + '.json', sep, separatorModel(sep))) return { file, source: sep };
   }
   // A completed MDX/RoFormer -> Demucs fallback is reusable, but never labelled as the requested model.
+  if(generatedOnly && sep !== 'htdemucs') return {file:'',source:''};
   const file = path.join(stems, 'vocals.wav');
   return committed(file, file + '.json', 'htdemucs', 'htdemucs') ? { file, source: 'htdemucs' } : { file: '', source: '' };
 }
@@ -403,9 +404,13 @@ async function alignRoute(req: http.IncomingMessage, res: http.ServerResponse, u
     const vocal = cachedVocal(key, u.searchParams.has('sep') ? separator(u) : AL.sep, generatedOnly);
     if (!vocal.file) return json(res, { error: 'нет' }, 404);
     try {
-      const fd = fs.openSync(vocal.file, 'r'), size = fs.fstatSync(fd).size;
-      res.setHeader('content-type', 'audio/wav'); res.setHeader('content-length', size); res.setHeader('cache-control', 'no-store');
-      const stream = fs.createReadStream(vocal.file, { fd });
+      const fd = fs.openSync(vocal.file, 'r'), stat = fs.fstatSync(fd), size = stat.size;
+      const offset=Number(u.searchParams.get('offset')||0), length=Number(u.searchParams.get('length')||size);
+      if(!Number.isSafeInteger(offset)||offset<0||offset>=size||!Number.isSafeInteger(length)||length<=0){fs.closeSync(fd);return json(res,{error:'неверный диапазон WAV'},416);}
+      const end=Math.min(size-1,offset+Math.min(length, u.searchParams.has('length')?4*1024*1024:size)-1);
+      res.setHeader('content-type', 'audio/wav'); res.setHeader('content-length', end-offset+1); res.setHeader('cache-control', 'no-store');
+      res.setHeader('x-vocal-size',size);res.setHeader('x-vocal-version',`${size}-${stat.mtimeMs}`);
+      const stream = fs.createReadStream(vocal.file, { fd, start:offset,end });
       stream.on('error', error => { log('vocal stream: ' + error.message); res.destroy(error); });
       res.on('close', () => stream.destroy());
       return stream.pipe(res);
@@ -592,7 +597,7 @@ if (!process.argv.includes('--http')) {
     const { id, method, params } = msg;
     if (id === undefined) return; // notification
     try {
-      if (method === 'initialize') return send({ id, result: { protocolVersion: params?.protocolVersion || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'spicy-translate', version: '1.9.8' } } });
+      if (method === 'initialize') return send({ id, result: { protocolVersion: params?.protocolVersion || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'spicy-translate', version: '1.9.9' } } });
       if (method === 'ping') return send({ id, result: {} });
       if (method === 'tools/list') return send({ id, result: { tools: Object.entries(tools).map(([name, t]) => ({ name, description: t.description, inputSchema: t.schema })) } });
       if (method === 'tools/call') {

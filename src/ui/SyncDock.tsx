@@ -1,3 +1,4 @@
+import { timingClipboardInfo, timingPasteMode, setTimingPasteMode } from '../lineEdit.ts';
 import { openTrackTransfer } from './TrackTransfer.tsx';
 import { openAgentMenu } from '../agentMenu.ts';
 import { TimelineTools, TimelineHeaders, TimelinePosition } from './TimelineTools.tsx';
@@ -156,6 +157,10 @@ export function EditorToolbar() {
       </div>}
       <button id="btnSimpleEditor" className="sm" aria-pressed={simple} onClick={changeLayout}>{simple ? 'Все инструменты' : 'Упростить вид'}</button>
       <button id="btnFitEveryLine" className="sm" disabled={!!S.editDraft && S.editDraft.owner !== 'preview'} onClick={() => fitLines()}>Подогнать все строки</button>
+      <button id="btnQuickCopyTiming" className="sm" disabled={!S.sel||!!S.editDraft} onClick={copyTiming}>Копировать ритм</button>
+      <button id="btnQuickPasteTiming" className="sm" disabled={!S.sel||!!S.editDraft} title={timingClipboardInfo()} onClick={pasteTimingHere}>Вставить тайминги</button>
+      <select aria-label="Режим вставки таймингов" value={timingPasteMode} onChange={e=>setTimingPasteMode(e.target.value as typeof timingPasteMode)} style={{width:170}}><option value="rhythm">Ритм от начала строки</option><option value="duration">Только длительности</option><option value="absolute">Точное время источника</option><option value="cursor">От ползунка</option></select>
+      <small role="status">{timingClipboardInfo()}</small>
       <button id="btnTrackTransfer" className="sm" disabled={!S.sel||!!S.editDraft} onClick={()=>openTrackTransfer()}>Перенести…</button>
       <button id="btnQuickSyllables" className="sm" disabled={!!S.editDraft && S.editDraft.owner !== 'preview'} onClick={openSyllableReview}>По слогам</button>
       <span className="quick-divider" />

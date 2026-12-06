@@ -272,7 +272,7 @@ def kim_vocal_2(song, voc, work):
     if not os.path.exists(voc): raise RuntimeError('Kim Vocal 2 gave no vocal stem')
 
 
-def separate(song, work, device, karaoke=True, emit=lambda **k: None, sep='htdemucs'):
+def separate(song, work, device, karaoke=True, emit=lambda **k: None, sep='htdemucs', strict=False):
     """-> (vocals_16k, backing_16k or None, vocals path); stems cached in `work`, per separator"""
     models = {'htdemucs': 'htdemucs', 'roformer': ROFORMER, 'kim-vocal-2': KIM_VOCAL}
     os.makedirs(work, exist_ok=True)
@@ -287,7 +287,7 @@ def separate(song, work, device, karaoke=True, emit=lambda **k: None, sep='htdem
     fallback = os.path.join(work, 'vocals.wav')
     ready = committed(voc, sep)
     if sep != 'htdemucs' and not ready:
-        if committed(fallback, 'htdemucs'): voc, ready = fallback, True
+        if not strict and committed(fallback, 'htdemucs'): voc, ready = fallback, True
         else:
             temp_voc = voc + '.tmp.wav'
             try:
@@ -296,6 +296,7 @@ def separate(song, work, device, karaoke=True, emit=lambda **k: None, sep='htdem
                 os.replace(temp_voc, voc)
                 ready = True
             except Exception as e:
+                if strict: raise RuntimeError(f'{sep}: {type(e).__name__}: {e}. HTDemucs не подставлялся; повтори запуск или выбери другую модель.') from e
                 print(f'{sep} failed ({type(e).__name__}: {e}); using htdemucs', file=sys.stderr)
                 voc, ready = fallback, committed(fallback, 'htdemucs')
             finally:
@@ -821,7 +822,7 @@ def run(a, emit):
         if a.no_separation: raise ValueError('--separate-only cannot use --no-separation')
         emit(plan=[] if vocal_file else ['demucs'])
         if vocal_file: vpath = os.path.abspath(vocal_file)
-        else: _, _, vpath = separate(a.audio, work, dev, False, stage_emit, a.sep)
+        else: _, _, vpath = separate(a.audio, work, dev, False, stage_emit, a.sep, strict=True)
         # Preserve every project field, including empty lyrics, timings and review candidates.
         with open(a.out, 'w', encoding='utf-8') as f: json.dump(proj, f, ensure_ascii=False, indent=1)
         emit(done=True, device=dev_name(dev), out=os.path.abspath(a.out), vocals=vpath)

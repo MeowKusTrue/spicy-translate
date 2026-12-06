@@ -210,6 +210,10 @@ test('durable hash cache, isolated operations, RX import and conflict safety', {
     const generatedResponse = await fetch(base + '/api/align/vocals?audioKey=' + key + '&sep=roformer&operation=separate', { cache: 'no-store' });
     assert.equal(generatedResponse.status, 200);
     assert.deepEqual(Buffer.from(await generatedResponse.arrayBuffer()), wav(2), 'generated download matches the selected model');
+    const piece=await fetch(base+'/api/align/vocals?audioKey='+key+'&sep=roformer&operation=separate&offset=2&length=13');
+    assert.equal(Number(piece.headers.get('x-vocal-size')),wav(2).length);
+    assert.deepEqual(Buffer.from(await piece.arrayBuffer()),wav(2).subarray(2,15));
+    assert.equal((await fetch(base+'/api/align/vocals?audioKey='+key+'&offset=-1&length=2')).status,416);
     assert.deepEqual(await getVocal(), imported, 'ordinary restore still prefers the explicitly imported stem');
     const explicitSeparateArgs = JSON.parse(fs.readFileSync(runsLog, 'utf8').trim().split('\n').at(-1));
     assert.equal(explicitSeparateArgs[explicitSeparateArgs.indexOf('--vocal-file') + 1], direct);
