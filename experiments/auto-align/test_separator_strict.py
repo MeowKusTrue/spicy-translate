@@ -1,8 +1,30 @@
-import json, os, tempfile, unittest
+import json, os, tempfile, unittest, sys, types
 from unittest.mock import patch
 import align
 
 class StrictSeparatorTests(unittest.TestCase):
+    def test_both_vocal_models_receive_native_cache_path(self):
+        with tempfile.TemporaryDirectory() as work, patch.dict(os.environ,{'SPICY_DIR':work}):
+            calls=[]
+            class Separator:
+                def __init__(self,**kwargs):
+                    calls.append(kwargs)
+                    self.work=kwargs['output_dir']
+                    self.assert_path=kwargs['model_file_dir']
+                def load_model(self,**kwargs): pass
+                def separate(self,song):
+                    name='song_(vocals)_test.wav'
+                    with open(os.path.join(self.work,name),'wb') as f:f.write(b'test')
+                    return [name]
+            modules={'audio_separator':types.ModuleType('audio_separator'),
+                     'audio_separator.separator':types.SimpleNamespace(Separator=Separator)}
+            with patch.dict(sys.modules,modules):
+                for fn in (align.roformer_vocals,align.kim_vocal_2):
+                    output=os.path.join(work,'voc.wav');fn('song.wav',output,work)
+                    self.assertTrue(os.path.isfile(output))
+                    os.remove(output)
+            self.assertEqual(len(calls),2)
+            for args in calls:self.assertEqual(args['model_file_dir'],os.path.join(work,'models','audio-separator'))
     def test_explicit_native_model_cache_is_created_inside_app_data(self):
         with tempfile.TemporaryDirectory() as work, patch.dict(os.environ,{'SPICY_DIR':work}):
             directory=align.separator_model_dir('unused')
