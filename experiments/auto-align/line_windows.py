@@ -33,6 +33,9 @@ def _ordered_windows(lines, words):
     # Time coordinates also prohibit assigning overlapping ASR words to separate lines.
     points = sorted({t for pair in times for t in pair})
     index = {t: i for i, t in enumerate(points)}
+    # Coverage wins over all possible unmatched ASR tokens in an assignment.
+    # Only equal total coverage is broken by fewer insertions, never by time.
+    coverage_weight = len(heard) * len(lines) + 1
     candidates = []
     for tokens in source:
         row, n = [], len(tokens)
@@ -47,7 +50,8 @@ def _ordered_windows(lines, words):
                         continue
                     covered = sum(block.size for block in SequenceMatcher(None, tokens, heard[start:end+1], autojunk=False).get_matching_blocks())
                     if covered >= math.ceil(n * .8):
-                        row.append((index[a], index[b], covered))
+                        unmatched = end - start + 1 - covered
+                        row.append((index[a], index[b], covered * coverage_weight - unmatched))
         candidates.append(list(set(row)))
     m = len(points)
     forward = [[0] * m]

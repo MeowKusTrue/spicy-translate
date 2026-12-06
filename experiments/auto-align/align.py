@@ -14,16 +14,37 @@ from itertools import combinations
 from line_windows import confident_spans, locate_line_windows, recover_line_candidates
 
 
+def phrase_confident(spans):
+    return bool(spans and all(len(w)>2 and w[2] is not None and np.isfinite(w[2]) and 0<=w[2]<=1 for w in spans)
+                and sum(w[2] for w in spans)/len(spans) >= .65)
+
+
+def bound_spans(spans, lo, hi):
+    """Extra inference context must not move words outside explicitly chosen row bounds."""
+    if not spans or not np.isfinite(lo) or not np.isfinite(hi) or not 0 <= lo < hi:
+        return None
+    result = []
+    for word in spans:
+        a, b = max(word[0], lo), min(word[1], hi)
+        if not np.isfinite(a) or not np.isfinite(b) or b-a < .02-1e-9:
+            return None
+        changed = a != word[0] or b != word[1]
+        result.append((a, b, 0.0) if changed else tuple(word))
+    return result
+
+
 def consensus_spans(results, count, tolerance=.25, confidence=True):
     """Mean of a majority agreeing on every boundary, never average different repeats.
 
     Passes use distinct audio contexts. Confidence is a CTC score, not a probability.
     Reject a whole line on disagreement so words cannot be assembled from different choruses.
+    Confidence gates the phrase mean; low-score words retain their scores for review.
+    A single weak syllable must not veto an otherwise stable, well-supported phrase.
     """
     valid = [r for r in results if r and len(r) == count
              and all(len(w) >= 2 and np.isfinite(w[0]) and np.isfinite(w[1]) and 0 <= w[0] < w[1] for w in r)
              and all(r[j][0] >= r[j-1][1] - .002 for j in range(1, len(r)))
-             and (not confidence or confident_spans(r))]
+             and (not confidence or phrase_confident(r))]
     minimum = max(2, len(results)//2 + 1)
     for size in range(len(valid), minimum-1, -1):
         groups = [g for g in combinations(valid, size)
@@ -839,7 +860,7 @@ def run(a, emit):
     if detect_only and (not a.detect_back or a.transcribe or not proj['lines']):
         raise ValueError('--detect-only requires --detect-back and existing lyrics; cannot transcribe')
     tr = not detect_only and (a.transcribe or not proj['lines'])
-    locate = (bool(getattr(a, 'locate_lines', False)) or passes>1) and not tr and not detect_only
+    locate = bool(getattr(a, 'locate_lines', False)) and not tr and not detect_only
     if a.detect_back and (a.no_separation or a.no_karaoke or vocal_file): raise ValueError('для поиска бэков нужно отдельное разделение вокала и бэка; готовая дорожка вокала его не содержит')
     karaoke = not a.no_karaoke and (not tr or a.detect_back)
     source_lines = copy.deepcopy(proj['lines'])
@@ -905,13 +926,18 @@ def run(a, emit):
         stage('recover', 1, 1, lines=len(recovered))
 
     agreed_windows = {layer: consensus_windows(maps, total) for layer, maps in (pass_windows or {}).items()}
+    failures = {}
+    def reject(i, layer, reason):
+        unresolved.add((i, layer))
+        failures[(i, layer)] = reason
     def aligned_for(i, ln, layer, text):
-        if pass_windows is not None:
-            maps = pass_windows.get(layer, [{}]*passes)
+        if passes > 1:
+            fixed_window = (float(ln['t']), float(ln.get('end') or ln['t'] + 10))
+            maps = pass_windows.get(layer, [{}]*passes) if pass_windows is not None else [{i: fixed_window}]*passes
             windows_ = [m.get(i) for m in maps]
-            line_consensus = agreed_windows.get(layer, {}).get(i)
+            line_consensus = agreed_windows.get(layer, {}).get(i) if pass_windows is not None else fixed_window
             if not line_consensus:
-                unresolved.add((i, layer))
+                reject(i, layer, 'line-not-found')
                 return None
             t, end = line_consensus
             src = back if layer == 'bgo' and back is not None else voc
@@ -933,12 +959,18 @@ def run(a, emit):
                     result = None
                 results.append(result)
             got = consensus_spans(results, len(units(text)))
-            if got:
+            if got and pass_windows is None:
+                got = bound_spans(got, *fixed_window)
+                if got is None: reject(i, layer, 'window-conflict')
+            if got and pass_windows is not None:
                 previous = [w[1] for row, w in agreed_windows[layer].items() if row < i]
                 following = [w[0] for row, w in agreed_windows[layer].items() if row > i]
                 if (got[0][0] < max(previous, default=0)-.05
-                    or got[-1][1] > min(following, default=len(src)/SR)+.05): got = None
-            if got is None: unresolved.add((i, layer))
+                    or got[-1][1] > min(following, default=len(src)/SR)+.05):
+                    reject(i, layer, 'neighbour-conflict'); got = None
+            if got is None and (i, layer) not in failures:
+                usable = sum(phrase_confident(r) for r in results)
+                reject(i, layer, 'alignment-failed' if not any(results) else 'low-confidence' if usable < max(2, passes//2+1) else 'pass-disagreement')
             return got
         if located is not None and i not in located:
             return None
@@ -957,9 +989,17 @@ def run(a, emit):
 
     unresolved = set()
     errs = fill(proj, aligned_for, a.force, layers)
+    if passes > 1:
+        proj['alignmentDiagnostics'] = {'passes': passes, 'locateLines': locate,
+            'failures': [{'row': i, 'layer': layer, 'reason': reason} for (i, layer), reason in sorted(failures.items())]}
     if unresolved:
-        proj.setdefault('warnings', []).append('Проходы не согласились или не нашли уверенные слова; прежние тайминги сохранены: ' +
-            ', '.join(f'{i+1} ({"бэк" if layer == "bgo" else "основа"})' for i, layer in sorted(unresolved)) + '.')
+        labels = {'line-not-found': 'не найдены опоры строк', 'alignment-failed': 'нет результата расстановки',
+                  'low-confidence': 'низкая уверенность слов', 'pass-disagreement': 'проходы разошлись',
+                  'neighbour-conflict': 'конфликт с соседней строкой', 'window-conflict': 'слова вне заданных границ строки'}
+        counts = {reason: sum(value == reason for value in failures.values()) for reason in labels}
+        summary = '; '.join(f'{labels[reason]}: {count}' for reason, count in counts.items() if count)
+        hint = ' Если времена строк уже верны, отключи «Сначала найти строки по аудио».' if counts['line-not-found'] else ''
+        proj.setdefault('warnings', []).append(f'Прежние тайминги сохранены для {len(unresolved)} дорожек — {summary}.{hint}')
     if tr:  # lines Whisper made: their ends follow their (now precisely aligned) words
         for ln in proj['lines']:
             ws = [x for x in (ln.get('sync') or {}).get('orig') or [] if x and x.get('a') is not None]

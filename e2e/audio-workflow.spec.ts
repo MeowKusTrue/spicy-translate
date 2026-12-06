@@ -99,7 +99,7 @@ test('zero applied timings are reported after vocal caching, not hidden by a suc
  await page.goto('/');await page.locator('#fileAudio').setInputFiles({name:'source.wav',mimeType:'audio/wav',buffer:original});
  await page.locator('#nav-sync').click();await page.locator('#btnEditorCommands').click();await page.locator('#btnAutoAlign').click();
  await expect.poll(()=>started).toBe(true);await expect(page.locator('#btnAutoAlign')).toBeEnabled();
- await expect(page.locator('#dockMsg')).toContainText('Ни одна строка не обновлена');
+ await expect(page.locator('#dockMsg')).toContainText('Результат не добавил новых таймингов');
 });
 
 

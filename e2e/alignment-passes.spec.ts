@@ -102,11 +102,14 @@ test('selected passes reach the API and actual orig/bgo pass counts stay visible
   await openSettings(page);
   await expect(page.locator('#alignPasses')).toHaveValue('1');
   await page.locator('#alignPasses').selectOption('3');
+  await page.locator('#alignLocateLines').uncheck();
+  await expect(page.locator('#alignPassesHint')).toContainText('внутри текущих времён строк');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('alignConfig')!).options.passes)).toBe(3);
   await closeSettings(page); await page.locator('#btnAutoAlign').click();
   await expect.poll(() => state.posts.length).toBe(1);
   expect(state.posts[0].query.get('operation')).toBe('words');
   expect(state.posts[0].query.get('passes')).toBe('3');
+  expect(state.posts[0].query.get('locateLines')).toBe('0');
   expect(state.posts[0].query.get('detectBack')).toBe('0');
   expect(state.posts[0].query.get('layers')).toBe('both');
   const card = page.locator('#alignCard');

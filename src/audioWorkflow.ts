@@ -52,7 +52,7 @@ export async function runAudioWorkflow(operation: AudioOperation, options: Align
   if (operation === 'transcribe' && S.lines.length) return toast('В треке уже есть текст. Получение текста не перезаписывает существующие строки.', 'err');
   if (operation === 'backing' && !S.lines.length) return toast('Сначала добавь основной текст: он помогает отличать бэки от основного вокала.', 'err');
   const layers: AlignmentLayer[] = backingOnly ? ['bgo'] : ['orig', 'bgo'];
-  const locate = options.locateLines || options.passes > 1;
+  const locate = options.locateLines;
   const only = operation === 'words' ? alignmentSelection(S.picked, W.multi, S.lines.length) : null;
   const source = capture(), sourceLines = S.lines, sourceProject = projectJSON(), begun = Date.now();
   const before = structuredClone(S.lines);
@@ -136,7 +136,7 @@ export async function runAudioWorkflow(operation: AudioOperation, options: Align
       const returned = (result.result.lines as Line[]).map(line => backingOnly ? { ...line, sync: { bgo: line.sync?.bgo } } : line);
       const count = hooks.merge(only ? only.map(i => returned[i]) : returned, only, before, replace);
       const scope = wordAlignmentScope(only ? only.map(i => before[i]) : before, layers);
-      wordSummary = count ? `Расставлены слова в строках: ${count}. Это черновик; Ctrl+Z — отмена.${!replace && scope.protectedLayers ? ` Защищённых дорожек пропущено: ${scope.protectedLayers}.` : ''}` : 'Ни одна строка не обновлена: результат совпадает с прежним, текст изменился или модель не нашла новые времена. Проверь защиту строк и режим «Сначала найти строки по аудио».';
+      wordSummary = count ? `Расставлены слова в строках: ${count}. Это черновик; Ctrl+Z — отмена.${!replace && scope.protectedLayers ? ` Защищённых дорожек пропущено: ${scope.protectedLayers}.` : ''}` : result.result.warnings?.length ? 'Новые тайминги не применены.' : 'Результат не добавил новых таймингов: проверь защиту строк и совпадение текста.';
       wordCount = count;
       const reviewBefore = structuredClone(S.lines);
       const candidates = alignmentCandidates(result.result.alignmentCandidates, reviewBefore, only, replace).filter(c => layers.includes(c.layer));

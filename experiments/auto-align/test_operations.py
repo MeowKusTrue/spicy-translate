@@ -32,7 +32,7 @@ class OperationsTest(unittest.TestCase):
                  patch.object(align,'transcribe',return_value=[('back',2.4,2.6),('words',2.7,3.3)]) as recognition,patch.object(align,'Aligner',return_value=model):
                 progress=io.StringIO()
                 with patch.object(sys,'stdout',progress):
-                    align.main(['song.wav',source,'-o',output,'--vocal-file',vocal,'--layers','bgo','--passes','3','--json-progress'])
+                    align.main(['song.wav',source,'-o',output,'--vocal-file',vocal,'--layers','bgo','--passes','3','--locate-lines','--json-progress'])
             with open(output,encoding='utf8') as f: got=json.load(f)
             self.assertEqual(len(calls),3,'every requested pass aligns the existing words')
             self.assertEqual(recognition.call_count,3)

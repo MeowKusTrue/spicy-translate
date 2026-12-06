@@ -122,6 +122,35 @@ class LineWindowsTest(unittest.TestCase):
     def test_extra_asr_repeat_is_not_arbitrarily_chosen(self):
         self.assertEqual(locate_line_windows([{'text': 'это припев'}], heard('это припев', 10) + heard('это припев', 60)), {})
 
+    def test_extra_repeated_edge_word_prefers_exact_same_line_match(self):
+        lines = [{'text': 'one two one'}]
+        for text, expected in [('one two one one', (10, 12.8)),
+                               ('one one two one', (11, 13.8))]:
+            with self.subTest(text=text):
+                self.assertEqual(locate_line_windows(lines, heard(text, 10)), {0: expected})
+
+    def test_fewer_insertions_breaks_tie_even_with_missing_lyric_word(self):
+        lines = [{'text': 'one two three four one'}]
+        self.assertEqual(locate_line_windows(lines, heard('one two four one one', 10)),
+                         {0: (10, 13.8)})
+
+    def test_coverage_takes_priority_over_fewer_insertions(self):
+        lines = [{'text': 'one two three four one'}]
+        self.assertEqual(locate_line_windows(lines, heard('one two three one noise four one', 10)),
+                         {0: (10, 16.8)})
+
+    def test_separate_exact_repeated_word_phrases_remain_ambiguous(self):
+        lines = [{'text': 'one two one'}]
+        for start in (13, 60):
+            with self.subTest(start=start):
+                words = heard('one two one', 10) + heard('one two one', start)
+                self.assertEqual(locate_line_windows(lines, words), {})
+
+    def test_separate_occurrences_with_equal_insertions_remain_ambiguous(self):
+        lines = [{'text': 'one two one'}]
+        words = heard('one noise two one', 10) + heard('one noise two one', 60)
+        self.assertEqual(locate_line_windows(lines, words), {})
+
     def test_manual_first_half_disambiguates_later_repeat_even_if_asr_missed_first(self):
         lines = [{'text': 'это припев'}, {'text': 'ручная фраза'}, {'text': 'это припев', 't': 0, 'end': 3}]
         anchors = {0: (10, 12), 1: (30, 32)}
