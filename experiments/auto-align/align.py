@@ -243,11 +243,20 @@ def on_device(device, fn, what):
         return fn('cpu')
 
 
+def separator_model_dir(work):
+    # audio-separator defaults to /tmp/... which is not a valid Windows cache
+    # location in some bundled Python environments. Always supply an absolute path.
+    base = os.environ.get('SPICY_DIR') or work
+    directory = os.path.abspath(os.path.join(base, 'models', 'audio-separator'))
+    os.makedirs(directory, exist_ok=True)
+    return directory
+
+
 def roformer_vocals(song, voc, work):
     """MelBand-RoFormer through audio-separator (torch, uses the GPU when torch has one)"""
     from audio_separator.separator import Separator
     # fp16, light overlap, 60 s pieces: the defaults (fp32, overlap 8, whole song) fill an 8 GB card and crawl in shared memory
-    sep = Separator(output_dir=work, output_format='WAV', output_single_stem='Vocals', use_autocast=True, chunk_duration=60,
+    sep = Separator(model_file_dir=separator_model_dir(work), output_dir=work, output_format='WAV', output_single_stem='Vocals', use_autocast=True, chunk_duration=60,
                     mdxc_params={'segment_size': 256, 'override_model_segment_size': False, 'batch_size': 1, 'overlap': 2, 'pitch_shift': 0})
     sep.load_model(model_filename=ROFORMER)
     for f in sep.separate(song):
@@ -263,7 +272,7 @@ KIM_VOCAL = 'Kim_Vocal_2.onnx'
 def kim_vocal_2(song, voc, work):
     """UVR MDX-Net Kim Vocal 2; the CPU ONNX build also works without a supported GPU."""
     from audio_separator.separator import Separator
-    sep = Separator(output_dir=work, output_format='WAV', output_single_stem='Vocals')
+    sep = Separator(model_file_dir=separator_model_dir(work), output_dir=work, output_format='WAV', output_single_stem='Vocals')
     sep.load_model(model_filename=KIM_VOCAL)
     for f in sep.separate(song):
         f = f if os.path.isabs(f) else os.path.join(work, f)
@@ -335,7 +344,7 @@ def separate(song, work, device, karaoke=True, emit=lambda **k: None, sep='htdem
     if karaoke and (not os.path.exists(back) or not os.path.exists(lead)):
         try:
             from audio_separator.separator import Separator
-            sep = Separator(output_dir=work, output_format='WAV')
+            sep = Separator(model_file_dir=separator_model_dir(work), output_dir=work, output_format='WAV')
             sep.load_model(model_filename=KARAOKE)
             for f in sep.separate(voc):
                 f = f if os.path.isabs(f) else os.path.join(work, f)

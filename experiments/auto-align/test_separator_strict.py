@@ -3,6 +3,12 @@ from unittest.mock import patch
 import align
 
 class StrictSeparatorTests(unittest.TestCase):
+    def test_explicit_native_model_cache_is_created_inside_app_data(self):
+        with tempfile.TemporaryDirectory() as work, patch.dict(os.environ,{'SPICY_DIR':work}):
+            directory=align.separator_model_dir('unused')
+            self.assertTrue(os.path.isabs(directory))
+            self.assertTrue(os.path.isdir(directory))
+            self.assertEqual(directory,os.path.join(work,'models','audio-separator'))
     def test_explicit_roformer_retries_model_despite_old_demucs_cache_and_never_silently_substitutes(self):
         with tempfile.TemporaryDirectory() as work:
             fallback=os.path.join(work,'vocals.wav')

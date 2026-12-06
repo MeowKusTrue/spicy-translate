@@ -96,3 +96,8 @@ SEA API26 и новый UI проверены на отдельном порту
 - WAV recovery uses bounded4MiB slices with size/version checks and per-piece retry after full response failure. Server validates slices. Explicit separator ignores wrong-model fallback cache, Python strict separation surfaces original model error.
 - Snapshots store exact content-addressed audio reference; restore loads original+cached voice; identical JSON/new audio no longer dedups as same snapshot. Optional portable .spicy.json embeds original audio, validated before destructive load; local snapshots do not duplicate blob bytes.
 - typecheck399unit42Python;2Nodeintegration;8audio/copy/project browser cases passed after fixing old modal expectation and small-screen inline review hit layering. Project history case also passed in initial group. SEA/API28 sandbox verified. No live project/model runs modified.
+
+## 2026-12-06 — 1.9.10: release-note cleanup, Windows separator path, workspace reset
+- Cleaned37published release bodies and local release docs: removed engineering/test/research provenance, kept user changes and relevant limits. Originals backed up ignored desktop/.build/releases-before-cleanup.json; no history rewrite.
+- Reproduced actual WinError123 '/' using installed audio-separator0.48 under verbatim Windows cwd \\?\D:...; default /tmp fails in os.makedirs, explicit absolute model dir succeeds. All3 separator constructors now get shared native model_file_dir under SPICY_DIR/models/audio-separator.
+- First roadmap slice: safe allowlisted workspace reset, panel defaults/follow/dimensions; keeps project/audio/undo/drafts/font settings. typecheck399unit43Python passed, all3reset e2e passed. Full13-stage roadmap tracked separately; stage2 in progress.

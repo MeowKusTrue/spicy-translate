@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { TrackTransfer } from './TrackTransfer.tsx';
 import { S, emit, ls, useS } from '../state.ts';
 import { PAGES, setPage } from '../hotkeys.ts';
@@ -17,7 +18,7 @@ import { ModePicker, commandsShown, linesShown, toggleCommands } from './Studio.
 import { doRedo, doUndo } from '../sync.ts';
 import { openAlignPanel } from '../autoAlign.ts';
 import { SidebarResize } from './SidebarResize.tsx';
-import { setWorkspaceLayout, workspaceLayout } from './layout.ts';
+import { resetWorkspaceLayout, setWorkspaceLayout, workspaceLayout } from './layout.ts';
 import { savePreviewEdit } from '../previewEdit.ts';
 import { reviewProject } from '../exporting.ts';
 import { GraphiteNavigation, StudioIcon } from './GraphiteWorkspace.tsx';
@@ -63,6 +64,12 @@ function Page() {
 
 export function App() {
   useS();
+  const [layoutReset, setLayoutReset] = useState(0);
+  const resetLayout = () => {
+    resetWorkspaceLayout();
+    // Refresh cached presentation preferences without remounting content editors.
+    setLayoutReset(n => n + 1);
+  };
   const studio = workspaceLayout() === 'studio';
   const changeLayout = () => { if (!savePreviewEdit()) return; setWorkspaceLayout(studio ? 'classic' : 'studio'); };
   const showSettings = (target: 'previewSettings' | 'timingSettings') => {
@@ -93,6 +100,7 @@ export function App() {
       <span className={'pill ' + (S.live?.cls || '')} id="liveLink" title="Связь с локальным сервером / MCP" hidden={!S.live}>{S.live?.msg}</span>
       <span className={'pill ' + S.save.cls} id="saveInd" title="Проект сохраняется автоматически в браузере">{S.save.msg}</span>
       <span className="studio-history-actions" role="group" aria-label="История правок"><button className="sm studio-undo" aria-label="Отменить" title="Ctrl+Z" disabled={!!S.editDraft || !S.undo.length} onClick={doUndo}>{studio ? <StudioIcon kind="undo" /> : '↶'}</button><button className="sm studio-undo" aria-label="Повторить" title="Ctrl+Shift+Z" disabled={!!S.editDraft || !S.redo.length} onClick={doRedo}>{studio ? <StudioIcon kind="redo" /> : '↷'}</button></span>
+      <button className="sm" id="btnResetWorkspaceLayout" title="Восстановить вид Studio и панели; текст, аудио и история правок сохраняются" onClick={resetLayout}>Сбросить раскладку</button>
       <button className="sm" id="btnProjectCheck" disabled={!S.lines.length} onClick={reviewProject}>Проверить проект</button>
       <button className="pri sm" id="btnStudioExport" onClick={() => setPage('export')}>{studio ? 'Проверить и экспортировать' : 'Экспорт TTML'}</button>
       {isApp && <WinButtons />}
@@ -112,13 +120,13 @@ export function App() {
         </div>
       </details>
     </div>
-    <EditorToolbar />
+    <EditorToolbar key={layoutReset} />
     <AlignmentReview />
     <main className={'page-' + S.page + (studio && S.page === 'sync' ? ' graphite-workspace' : '') + (S.page === 'sync' && !linesShown() ? ' studio-hide-lines' : '')}>
       <div className="col" key={S.page}>{S.align && S.page !== 'sync' && S.page !== 'track' && <AudioProgress location="audio" />}<Page /></div>
       <div className="col"><Stage /></div>
       {studio && S.page === 'sync' && <GraphiteNavigation />}
-      {S.page === 'sync' && linesShown() && <SidebarResize />}
+      {S.page === 'sync' && linesShown() && <SidebarResize key={layoutReset} />}
     </main>
     <SyncDock />
     <HelpModal />
