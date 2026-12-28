@@ -1,34 +1,6 @@
-/* Approved Graphite Studio. This layer never styles the classic workspace or
-   karaoke glyphs: preview rendering, timing and per-singer alignment stay owned
-   by the existing preview system. */
-html[data-layout="studio"] {
-  --bg: #17191b;
-  --txt: #e5e9ed;
-  --mut: #a1aab2;
-  --acc: #a9c8d8;
-  --acc-txt: #16232c;
-  --acc2: #c5b4cb;
-  --ok: #b4c6b4;
-  --warn: #dcc28e;
-  --err: #e9a9a9;
-  --line: #343a40;
-  --card: #1c1f22;
-  --field: #23272b;
-  --pop: #252a2f;
-  --stage: #171b1e;
-  --glass: #1c1f22;
-  --r: 5px;
-  --graphiteNavW: 144px;
-  color-scheme: dark;
-}
-html[data-layout="studio"][data-theme="light"] {
-  --bg: #f0f2f3; --txt: #27333b; --mut: #596873;
-  --acc: #3c6178; --acc-txt: #fff; --acc2: #785d80;
-  --ok: #3d6350; --warn: #795b21; --err: #953c3c;
-  --line: #cbd2d7; --card: #e8ecef; --field: #dce4e9;
-  --pop: #f5f7f8; --stage: #e6ebef; --glass: #e8ecef;
-  color-scheme: light;
-}
+/* Structure of the Studio workspace (sections, line list, stage actions, dock).
+   Colors, type, shapes and card layout come from material.css, which loads later.
+   This layer never styles the classic workspace or karaoke glyphs. */
 html[data-layout="studio"] body {
   font-family: 'Segoe UI', system-ui, sans-serif;
   font-size: 13px;

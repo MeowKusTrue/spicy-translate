@@ -1,12 +1,12 @@
 import { S, emit, ls } from '../state.ts';
-import { W, centerPlayhead, drawWave } from '../waveform/wave.ts';
+import { W, centerPlayhead, drawWave, readTheme } from '../waveform/wave.ts';
 import { setDockH } from '../dockSize.ts';
 
 export type WorkspaceLayout = 'studio' | 'classic';
 export const workspaceLayout = (): WorkspaceLayout => ls.get('workspaceLayout', 'studio') === 'classic' ? 'classic' : 'studio';
 export function initWorkspaceLayout() { document.documentElement.dataset.layout = workspaceLayout(); }
 export function setWorkspaceLayout(layout: WorkspaceLayout) {
-  ls.set('workspaceLayout', layout); initWorkspaceLayout(); emit();
+  ls.set('workspaceLayout', layout); initWorkspaceLayout(); readTheme(); emit();
   requestAnimationFrame(drawWave);
 }
 
@@ -20,7 +20,7 @@ export function resetWorkspaceLayout() {
     timelineLines: '1',
   };
   for (const [key, value] of Object.entries(defaults)) ls.set(key, value);
-  initWorkspaceLayout();
+  initWorkspaceLayout(); readTheme();
   document.documentElement.dataset.graphiteView = 'text';
   document.body.classList.remove('editor-focus');
   document.body.classList.toggle('dock-open', S.page === 'sync' && S.dock);

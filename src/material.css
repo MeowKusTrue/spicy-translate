@@ -1,0 +1,230 @@
+/* Approved Material look (docs/design-explorations/material). Loads last and only
+   restyles Studio: structure and sizes of the workspace stay in studioLayout.css and
+   graphite.css, classic is untouched, karaoke glyphs belong to the preview. */
+@font-face {
+  font-family: 'Golos Text'; font-weight: 400 900; font-display: swap;
+  src: url('@fontsource-variable/golos-text/files/golos-text-cyrillic-wght-normal.woff2') format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Golos Text'; font-weight: 400 900; font-display: swap;
+  src: url('@fontsource-variable/golos-text/files/golos-text-latin-wght-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* light-dark() resolves where a token is used, so the preview only has to set its own color-scheme. */
+html[data-layout="studio"][data-theme],
+html[data-layout="studio"][data-theme] .stage {
+  --bg: light-dark(#f4f5f9, #111318);
+  --card: light-dark(#fff, #1b1d24);
+  --field: light-dark(#eceef4, #272a33);
+  --pop: light-dark(#fff, #22252d);
+  --stage: #1b1d24;
+  --glass: var(--card);
+  --txt: light-dark(#1a1b21, #e3e2e9);
+  --mut: light-dark(#51545e, #c4c6d0);
+  --acc: light-dark(#2f5bb7, #adc6ff);
+  --acc-txt: light-dark(#fff, #0a2e69);
+  --acc2: light-dark(#7a4b8f, #e2b9f2);
+  --ton: light-dark(#d8e2ff, #3b4663);
+  --on-ton: light-dark(#0a2e69, #d8e2ff);
+  --ok: light-dark(#2c6a45, #a5d6b4);
+  --warn: light-dark(#80560a, #f0c479);
+  --err: light-dark(#b3261e, #ffb4ab);
+  --line: light-dark(rgb(20 25 40 / .13), rgb(230 230 240 / .12));
+}
+html[data-layout="studio"] {
+  --r: 24px;
+  --gap: 12px;
+  --ease: cubic-bezier(.2, 0, 0, 1);
+  --studioHeaderH: 60px;
+  --studioNavH: 52px;
+  --graphiteNavW: 160px;
+  --studioDockH: min(clamp(252px, var(--dockH, 360px), 40dvh), max(192px, calc(100dvh - var(--studioChromeH) - 44px - 300px)));
+  color-scheme: light dark;
+}
+html[data-layout="studio"][data-theme="dark"], html[data-layout="studio"] .stage { color-scheme: dark; }
+html[data-layout="studio"][data-theme="light"] { color-scheme: light; }
+html[data-layout="studio"] body { font-family: 'Golos Text', 'Segoe UI', system-ui, sans-serif; font-size: 14px; }
+html[data-layout="studio"] .stage .lyrics { font-family: 'Segoe UI', system-ui, sans-serif; }
+
+/* Controls: pills without outlines; a tonal fill marks what is on. */
+html[data-layout="studio"] :is(button, .btn, summary.btn, select, input[type="text"], input[type="number"], input[type="search"], input[type="password"], input:not([type])) { border-radius: 999px; }
+html[data-layout="studio"] :is(button, .btn):not(.chip, .lane-heading) { border-color: transparent; }
+html[data-layout="studio"] :is(button, .btn, select) { transition: background .16s var(--ease), color .16s var(--ease), scale .16s var(--ease); }
+html[data-layout="studio"] button:not(:disabled, .lane-heading, .chip):active { scale: .97; }
+html[data-layout="studio"] textarea { border-radius: 16px; }
+html[data-layout="studio"] :is(input:not([type="range"], [type="checkbox"], [type="radio"]), select, textarea) { background-color: var(--field); border-color: transparent; }
+html[data-layout="studio"] select option { background: var(--pop); color: var(--txt); }
+html[data-layout="studio"] :is(button, .btn).pri { background: var(--acc); color: var(--acc-txt); font-weight: 600; }
+html[data-layout="studio"] input[type="range"] { accent-color: var(--acc); }
+html[data-layout="studio"] :is(.tseg, .seg) { border: 0; border-radius: 999px; background: var(--field); padding: 3px; gap: 2px; }
+html[data-layout="studio"] :is(.tseg button, .seg label) { border-radius: 999px; }
+html[data-layout="studio"] :is(.tseg button.on, .tseg button.on.bg, .tseg button[aria-pressed="true"], .seg label:has(input:checked)) { background: var(--ton); color: var(--on-ton); }
+html[data-layout="studio"] .seg input:checked + span { color: inherit; }
+html[data-layout="studio"] :is(.pill, .tag, .kbd) { border: 0; border-radius: 999px; background: var(--field); }
+html[data-layout="studio"] :is(.pop, .item, .card, .linescard) { border-color: transparent; }
+html[data-layout="studio"] .item { border-radius: 16px; background: var(--field); }
+
+/* Header and tabs lie on the ground, not on bars. */
+html[data-layout="studio"] header.studio-header { padding: 0 16px; gap: 6px; border-bottom: 0; background: var(--bg); }
+html[data-layout="studio"] header.studio-header h1 { font-size: 16px; font-weight: 700; letter-spacing: 0; }
+html[data-layout="studio"] .studio-track { border-left: 0; }
+html[data-layout="studio"] .studio-track b { font-size: 14px; font-weight: 600; }
+html[data-layout="studio"] header.studio-header > button, html[data-layout="studio"] .studio-header #btnStudioExport { min-height: 38px; padding: 7px 14px; font-size: 13px; }
+html[data-layout="studio"] header.studio-header > button:not(.pri) { background: transparent; }
+html[data-layout="studio"] header.studio-header > button:not(.pri, :disabled):hover { background: var(--field); }
+html[data-layout="studio"] .studio-history-actions { border-left: 0; padding-left: 0; }
+html[data-layout="studio"] .studio-history-actions button { width: 38px; height: 38px; display: grid; place-items: center; background: transparent; }
+html[data-layout="studio"] .studio-nav { background: var(--bg); border-bottom: 0; padding: 0 12px; gap: 8px; }
+html[data-layout="studio"] .studio-nav .nav { flex: 0 1 auto; margin-right: auto; border: 0; border-radius: 999px; background: var(--card); padding: 4px; gap: 2px; height: 46px; scrollbar-width: none; }
+html[data-layout="studio"] .studio-nav .nav button { height: 38px; padding: 0 16px; border: 0; font-size: 14px; }
+html[data-layout="studio"] .studio-nav .nav button.on { background: var(--ton); color: var(--on-ton); font-weight: 600; }
+html[data-layout="studio"] .studio-nav .nav button.on :is(i, em) { color: inherit; }
+html[data-layout="studio"] .studio-nav .nav button i { font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; }
+html[data-layout="studio"] .studio-nav :is(.graphite-automation, .workspace-menu > summary) { min-height: 38px; padding: 8px 16px; font-size: 13px; border: 0; }
+html[data-layout="studio"] .studio-nav .graphite-automation { background: var(--ton); color: var(--on-ton); }
+html[data-layout="studio"] .studio-nav .graphite-automation svg { color: inherit; }
+html[data-layout="studio"] .studio-nav .workspace-menu > summary { background: var(--card); }
+
+html[data-layout="studio"] .editor-toolbar { background: transparent; border: 0; }
+html[data-layout="studio"] .editor-toolbar .editor-quickbar { background: transparent; border: 0; padding: 5px 12px 9px; }
+html[data-layout="studio"] #editorToolbar .editor-quickbar :is(button, .menu > summary) { min-height: 32px; padding: 5px 12px; font-size: 13px; border-radius: 999px; border-color: transparent; background: transparent; }
+html[data-layout="studio"] #editorToolbar .editor-quickbar :is(button, .menu > summary):hover { background: var(--field); }
+html[data-layout="studio"] #editorToolbar .editor-quickbar :is(button[aria-pressed="true"], button[aria-expanded="true"], .tseg button.on) { background: var(--ton); color: var(--on-ton); }
+html[data-layout="studio"] #editorToolbar .editor-quickbar .tseg { background: var(--card); border: 0; border-radius: 999px; padding: 2px; }
+html[data-layout="studio"] #editorToolbar .editor-quickbar .tseg button { min-height: 28px; }
+html[data-layout="studio"] .graphite-view-picker { border-right: 0; padding-right: 0; }
+html[data-layout="studio"] .editor-tools-panel { border: 0; border-radius: var(--r); }
+
+/* Cards on the ground: structure, lines, preview, timeline. */
+html[data-layout="studio"] main,
+html[data-layout="studio"] body.dock-open main { padding: 0 var(--gap) var(--gap); column-gap: var(--gap); }
+html[data-layout="studio"] body main.graphite-workspace.page-sync { padding: 0 var(--gap) var(--gap) calc(var(--graphiteNavW) + 2 * var(--gap)); }
+html[data-layout="studio"] main > .col { min-height: 0; }
+html[data-layout="studio"] main > .col:first-child,
+html[data-layout="studio"] main.graphite-workspace > .col:first-child { background: var(--card); border: 0; border-radius: var(--r); }
+html[data-layout="studio"] main .card { background: transparent; }
+html[data-layout="studio"] main .card h2 { font-size: 16px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--txt); }
+html[data-layout="studio"] main .card h2 b { background: var(--ton); color: var(--on-ton); border-radius: 50%; width: 24px; height: 24px; font-size: 12px; }
+html[data-layout="studio"] .graphite-structure { left: var(--gap); bottom: var(--gap); border: 0; border-radius: var(--r); padding: 18px 10px 12px; }
+html[data-layout="studio"] .graphite-structure h2 { font-size: 14px; margin-bottom: 12px; }
+html[data-layout="studio"] .graphite-section { padding: 9px 12px; border: 0; border-radius: 16px; font-size: 13px; }
+html[data-layout="studio"] .graphite-section[aria-current="location"] { background: var(--ton); color: var(--on-ton); }
+html[data-layout="studio"] :is(.graphite-section time, .compact-line .t, .stage .player .time, .timeline-position > span, .timeline-selected > span) { font-family: inherit; font-variant-numeric: tabular-nums; }
+html[data-layout="studio"] .graphite-section time { font-size: 12px; }
+html[data-layout="studio"] .graphite-track-summary { font-size: 12px; margin-top: 12px; padding-top: 14px; }
+html[data-layout="studio"] .graphite-track-summary p { font-size: 12px; line-height: 1.5; }
+html[data-layout="studio"] main.graphite-workspace .sidebar-resize { left: calc(var(--graphiteNavW) + 2 * var(--gap) + var(--studioListW) + 2px); bottom: var(--gap); border-radius: 4px; }
+
+html[data-layout="studio"] main.graphite-workspace .compact-lines > h2 { font-size: 18px; font-weight: 600; letter-spacing: 0; margin-bottom: 12px; }
+html[data-layout="studio"] .compact-tools button { background: var(--ton); color: var(--on-ton); padding: 6px 12px; font-size: 13px; }
+html[data-layout="studio"] .compact-lines .line-search input { background: var(--field); border: 0; border-radius: 999px; padding: 10px 16px; font-size: 14px; }
+html[data-layout="studio"] .compact-lines .list-language { border: 0; border-radius: 999px; background: var(--field); padding: 3px; margin-top: 10px; }
+html[data-layout="studio"] .compact-lines .list-language button { border-radius: 999px; font-size: 13px; }
+html[data-layout="studio"] .compact-lines .list-language button[aria-pressed="true"] { background: var(--ton); color: var(--on-ton); }
+html[data-layout="studio"] main.graphite-workspace .ln.compact-line { border: 0; border-radius: 20px; padding: 11px 12px; }
+html[data-layout="studio"] main.graphite-workspace .ln.compact-line:is(.on, .selected, .picked) { background: var(--ton); color: var(--on-ton); }
+html[data-layout="studio"] main.graphite-workspace .ln.compact-line:is(.on, .selected, .picked) :is(.compact-text, .compact-translation, .compact-back, .t, .addbg) { color: inherit; }
+html[data-layout="studio"] .compact-line .compact-text { font-weight: 500; line-height: 1.45; }
+
+html[data-layout="studio"] .stage,
+html[data-layout="studio"] body.dock-open .stage { border-radius: var(--r); overflow: hidden; }
+html[data-layout="studio"] .stage-context-actions { border-top: 0; }
+html[data-layout="studio"] .stage-context-actions button { min-height: 32px; padding: 6px 12px; font-size: 12.5px; background: var(--field); }
+html[data-layout="studio"] .stage-context-actions .agent-picker button { padding: 4px 10px; background: transparent; }
+html[data-layout="studio"] .agent-picker button[aria-pressed="true"] { background: var(--ton); color: var(--on-ton); }
+html[data-layout="studio"] .stage .stset > summary.sbtn { border-radius: 999px; padding: 8px 14px; border-color: transparent; background: var(--field); }
+html[data-layout="studio"] .stage .player { background: transparent; border-top: 0; padding: 6px 16px 12px; color: var(--txt); }
+html[data-layout="studio"] .stage .player #btnPlay { width: 48px; height: 48px; border-radius: 50%; font-size: 17px; }
+html[data-layout="studio"] .stage .player select { border-radius: 999px; padding: 6px 10px; }
+html[data-layout="studio"] .stage .player :is(.btn, .voffb, .ic) { background: var(--field); font-family: inherit; }
+
+/* Seek: a wave for what has been played, a line for the rest. --f comes from the playback loop. */
+html[data-layout="studio"] .stage .player #seek {
+  --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='16'%3E%3Cpath d='M-6 8Q0 0 6 8T18 8T30 8' fill='none' stroke='%23000' stroke-width='4'/%3E%3C/svg%3E");
+  appearance: none; height: 32px; margin: 0; background: none; cursor: pointer; position: relative;
+}
+html[data-layout="studio"] .stage .player #seek::before,
+html[data-layout="studio"] .stage .player #seek::after { content: ''; position: absolute; pointer-events: none; }
+html[data-layout="studio"] .stage .player #seek::before { inset: 8px calc(100% - var(--f, 0%) + 4px) 8px 0; background: var(--acc); mask: var(--wave) 0 50% / 24px 16px repeat-x; }
+html[data-layout="studio"] .stage .player #seek::after { inset: 14px 0 14px calc(var(--f, 0%) + 5px); border-radius: 2px; background: color-mix(in srgb, var(--txt) 28%, transparent); }
+html[data-layout="studio"] .stage .player #seek::-webkit-slider-thumb { appearance: none; width: 5px; height: 24px; border-radius: 3px; background: var(--acc); position: relative; z-index: 1; }
+html[data-layout="studio"] .stage .player #seek::-moz-range-thumb { width: 5px; height: 24px; border: 0; border-radius: 3px; background: var(--acc); }
+
+/* Timeline card. It keeps the height the splitter gives it; the margin comes out of that height. */
+html[data-layout="studio"] .montage-dock { left: var(--gap); right: var(--gap); bottom: var(--gap); height: calc(var(--studioDockH) - var(--gap)); border: 0; border-radius: var(--r); background: var(--card); padding: 0 16px 8px; }
+html[data-layout="studio"] body.editor-focus .montage-dock { height: calc(100dvh - var(--studioChromeH) - var(--editorToolbarH, 44px) - var(--gap)); }
+html[data-layout="studio"] .timeline-title b { font-size: 16px; font-weight: 600; }
+html[data-layout="studio"] .timeline-tools button { border-radius: 999px; font-size: 13px; padding: 5px 12px; }
+html[data-layout="studio"] .timeline-tools button[aria-pressed="true"] { background: var(--ton); color: var(--on-ton); }
+html[data-layout="studio"] .timeline-views { border: 0; border-radius: 999px; background: var(--field); }
+html[data-layout="studio"] .timeline-navigation { border: 0; padding: 0; }
+html[data-layout="studio"] .montage-dock :is(.timeline-headers, .timeline-selection, .timeline-ruler) { background: transparent; border-color: transparent; }
+html[data-layout="studio"] .montage-dock .timeline-tracks { border: 0; }
+html[data-layout="studio"] .montage-dock .timeline-tracks #wave { background: var(--bg); border-radius: 16px; }
+html[data-layout="studio"] .timeline-overview #mini { border-radius: 9px; }
+html[data-layout="studio"] .montage-dock .lane-heading b { font-size: 12px; }
+html[data-layout="studio"] #dock #wordBar :is(button, summary) { border-radius: 999px; padding: 4px 12px; font-size: 12.5px; background: var(--field); border-color: transparent; }
+html[data-layout="studio"] #dock #wordBar .mk kbd { border-radius: 50%; box-shadow: none; }
+html[data-layout="studio"] .timeline-word-actions button { background: var(--ton); color: var(--on-ton); }
+html[data-layout="studio"] .montage-dock .editor-workspace > .word-inspector { background: var(--field); border: 0; border-radius: 16px; }
+html[data-layout="studio"] .word-inspector :is(input, select) { background-color: var(--card); border-radius: 999px; }
+
+/* Menus and dialogs. */
+html[data-layout="studio"] :is(.pop, .workspace-menu > .pop) { border: 0; border-radius: 20px; background: var(--pop); }
+html[data-layout="studio"] .modal { background: rgb(10 12 18 / .5); }
+html[data-layout="studio"] .modal .help { border: 0; border-radius: 28px; background: var(--pop); }
+html[data-layout="studio"] .recording-modal { border: 0; border-radius: 28px; }
+html[data-layout="studio"] #alignPanel .align-presets button { border-radius: 20px; background: var(--field); }
+html[data-layout="studio"] #alignPanel .align-presets button[aria-pressed="true"] { background: var(--ton); color: var(--on-ton); }
+html[data-layout="studio"] #alignPanel .align-presets button[aria-pressed="true"] small { color: inherit; }
+
+@media (max-width: 1280px) {
+  html[data-layout="studio"] { --graphiteNavW: 132px; }
+  html[data-layout="studio"] header.studio-header > button { padding: 7px 10px; }
+  html[data-layout="studio"] #editorToolbar .editor-quickbar :is(button, .menu > summary) { padding: 5px 9px; }
+}
+@media (max-width: 1100px) {
+  html[data-layout="studio"] body main.graphite-workspace.page-sync { padding-left: var(--gap); }
+  html[data-layout="studio"] main.graphite-workspace .sidebar-resize { left: calc(var(--gap) + var(--studioListW) + 2px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-layout="studio"] :is(button, .btn, select) { transition: none; }
+}
+
+/* Toggles anywhere share the tonal fill. */
+html[data-layout="studio"] :is(button.on, button[aria-pressed="true"]):not(.chip, .pri, .lane-heading, .mk, .ln) { background: var(--ton); color: var(--on-ton); }
+html[data-layout="studio"] .project-mode { border: 0; border-radius: 999px; background: var(--field); padding: 3px; gap: 2px; }
+html[data-layout="studio"] .project-mode button { background: transparent; }
+html[data-layout="studio"] .project-mode button:is(.on, [aria-pressed="true"]) { background: var(--ton); color: var(--on-ton); }
+html[data-layout="studio"] .ln textarea { border-radius: 14px; }
+html[data-layout="studio"] .textab-wrap .textab { border-color: transparent; border-radius: 20px; overflow: hidden; }
+html[data-layout="studio"] .textab-wrap .textab textarea { border-radius: 0; }
+html[data-layout="studio"] #alignPanel > .help.apanel { border-radius: 28px; }
+html[data-layout="studio"] #alignPanel #alignRecommendation { border: 0; padding: 0; }
+html[data-layout="studio"] .line-check { accent-color: var(--acc); }
+html[data-layout="studio"] .stage-preview-label { text-transform: none; letter-spacing: 0; font-size: 12.5px; }
+html[data-layout="studio"] .montage-dock .timeline-tools { border-bottom: 0; }
+html[data-layout="studio"] :is(#wordInfo, .timeline-selection, .timeline-zoom output) { font-family: inherit; font-variant-numeric: tabular-nums; }
+
+/* A wide list keeps its tools beside the heading and the search beside the language, so more lines fit. */
+html[data-layout="studio"] main.graphite-workspace > .col:first-child { container: lines / inline-size; }
+@container lines (min-width: 500px) {
+  html[data-layout="studio"] main.graphite-workspace .compact-lines { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; column-gap: 8px; }
+  html[data-layout="studio"] main.graphite-workspace .compact-lines > h2 { margin: 0 0 0 20px; align-self: center; }
+  html[data-layout="studio"] main.graphite-workspace .compact-lines > h2 small { margin-left: 0; }
+  html[data-layout="studio"] .compact-lines .compact-tools { margin: 0 14px 0 0; justify-content: flex-end; flex-wrap: nowrap; }
+  html[data-layout="studio"] .compact-lines .list-language { margin: 10px 0 0 14px; }
+  html[data-layout="studio"] .compact-lines .line-search { margin: 10px 14px 0 0; }
+  html[data-layout="studio"] main.graphite-workspace .compact-lines > :is(.lines, .hint) { grid-column: 1 / -1; }
+}
+html[data-layout="studio"] button.danger { color: var(--err); }
+html[data-layout="studio"] .studio-header .studio-layout-toggle[aria-pressed="true"] { color: var(--mut); }
+html[data-layout="studio"] .graphite-structure { overflow: hidden auto; scrollbar-width: thin; }
+html[data-layout="studio"] .compact-line .compact-translation { margin-top: 0; }
+@media (max-height: 850px) {
+  html[data-layout="studio"] .stage .player #btnPlay { width: 40px; height: 40px; font-size: 15px; }
+  html[data-layout="studio"] .stage .player { padding-bottom: 8px; row-gap: 4px; }
+  html[data-layout="studio"] .stage-context-actions { padding-block: 4px; }
+}

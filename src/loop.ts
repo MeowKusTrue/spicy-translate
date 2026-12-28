@@ -10,7 +10,7 @@ let lastWave = 0, lastWaveVer = -1, lastRev = -1, lastWaveT = NaN;
 function frame() {
   let t = now();
   if (!S.hasAudio && t > S.duration && S.playing) { pause(); S.vt = 0; t = 0; }
-  const seek = document.getElementById('seek') as HTMLInputElement | null; if (seek) seek.value = String(t);
+  const seek = document.getElementById('seek') as HTMLInputElement | null; if (seek) { seek.value = String(t); const f = (S.duration ? Math.min(1, t / S.duration) * 100 : 0).toFixed(2) + '%'; if (seek.style.getPropertyValue('--f') !== f) seek.style.setProperty('--f', f); }
   const ct = mmss(t) + ' / ' + mmss(S.duration), clock = document.getElementById('clock');
   if (clock && ct !== clockTxt) { clockTxt = ct; clock.textContent = ct; }
   previewFrame(t);

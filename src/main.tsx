@@ -5,6 +5,7 @@ import './studioLayout.css';
 import './graphite.css';
 import './textEditor.css';
 import './previewWorkflow.css';
+import './material.css';
 import { S, emit, ls, toast, type Page } from './state.ts';
 import { setVolume } from './audio.ts';
 import { buildPreview } from './preview.ts';

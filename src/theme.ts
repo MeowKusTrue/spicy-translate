@@ -6,5 +6,6 @@ export const theme = () => (ls.get('theme', 'auto') as Theme);
 export function setTheme(t: Theme) { document.documentElement.dataset.theme = t; ls.set('theme', t); readTheme(); drawWave(); }
 export function initTheme() {
   setTheme(theme());
+  document.fonts.addEventListener('loadingdone', drawWave); // canvas labels were drawn with the fallback font
   matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { readTheme(); drawWave(); });
 }

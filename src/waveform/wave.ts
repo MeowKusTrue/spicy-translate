@@ -120,11 +120,12 @@ export const waveOnsets = () => S.waveVoice && W.vpeaks ? W.vonsets : W.onsets;
 
 const canvas = () => document.getElementById('wave') as HTMLCanvasElement | null;
 /* theme colors ("r,g,b") for the canvas, read from CSS tokens on theme change */
-export const TH = { t: '255,255,255', a: '30,215,96', a2: '255,122,200' };
+export const TH = { t: '255,255,255', a: '30,215,96', a2: '255,122,200', on: '0,0,0', studio: false };
 export function readTheme() {
   const pr = document.createElement('i'); document.body.appendChild(pr);
   const rgb = (v: string) => { pr.style.color = `var(${v})`; return (getComputedStyle(pr).color.match(/[\d.]+/g) || []).slice(0, 3).join(','); };
-  TH.t = rgb('--txt') || TH.t; TH.a = rgb('--acc') || TH.a; TH.a2 = rgb('--acc2') || TH.a2; pr.remove();
+  TH.t = rgb('--txt') || TH.t; TH.a = rgb('--acc') || TH.a; TH.a2 = rgb('--acc2') || TH.a2; TH.on = rgb('--acc-txt') || TH.on; pr.remove();
+  TH.studio = document.documentElement.dataset.layout === 'studio';
 }
 /* stacked: main-track words, background-vocals words, the waveform, source lines; ruler at the bottom */
 /** lane heights set by dragging the borders between them (remembered); the waveform gets whatever is left */
@@ -135,7 +136,7 @@ function geo(h: number) {
   mH = Math.max(mH, W.wordN.main * 30); bH = Math.max(bH, W.wordN.bg * 24);
   return timelineLaneGeometry(h, mH, bH, lH, W.showLines);
 }
-const laneFont = (hh: number, w = 600) => `${w} ${Math.round(clamp(hh * 0.36, 11, 24))}px system-ui`;
+const laneFont = (hh: number, face: string) => `600 ${Math.round(clamp(hh * 0.36, 11, 24))}px ${face}`;
 export const laneLayer = (lane: Lane): Layer => mkLayer(lane === 'bg', isTr(S.layer));
 export function laneY(lane: Lane, line?: number) {
   const [y, h] = lane === 'bg' ? [W.G.bY, W.G.bH] : [W.G.mY, W.G.mH];
@@ -163,6 +164,7 @@ function renderWave(force: boolean) {
   if (!w || !h) return;
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
   const g = cv.getContext('2d')!;
+  const studio = TH.studio, face = studio ? "'Golos Text', system-ui" : 'system-ui';
   W.viewportDirty = false;
   const t = now();
   const interacting = !!(W.drag || W.pend);
@@ -170,7 +172,7 @@ function renderWave(force: boolean) {
   W.start = view.start; W.px = view.px;
   if (!interacting) W.seekPending = false;
   drawRuler(w,dpr);
-  const key = [S.ver, w,h,dpr,W.start,W.px,S.layer,S.sel?.i,S.sel?.k,[...S.picked].join(','),W.multi.map(q=>`${q.i}:${q.k}:${q.layer}`).join(','),S.waveView,S.waveVoice,LANES.m,LANES.b,LANES.l,TH.t,TH.a,TH.a2].join('/');
+  const key = [S.ver, studio,w,h,dpr,W.start,W.px,S.layer,S.sel?.i,S.sel?.k,[...S.picked].join(','),W.multi.map(q=>`${q.i}:${q.k}:${q.layer}`).join(','),S.waveView,S.waveVoice,LANES.m,LANES.b,LANES.l,TH.t,TH.a,TH.a2].join('/');
   // A moving centered view cannot reuse a complete scene; avoid copying it only to discard it.
   // The audio layer below is still cached independently across these frames.
   const movingFollow = S.playing && W.follow && !interacting && W.start>0 && W.start<songLen()-w/W.px;
@@ -198,8 +200,8 @@ function renderWave(force: boolean) {
   const act: Lane = isBg(S.layer) ? 'bg' : 'main';
   for (const lane of ['main', 'bg'] as const) {
     const [y, hh] = laneY(lane), col = lane === 'bg' ? TH.a2 : TH.a, on = lane === act;
-    g.fillStyle = on ? `rgba(${col},.09)` : `rgba(${TH.t},.03)`; g.fillRect(0, y, w, hh);
-    if (on) { g.fillStyle = `rgb(${col})`; g.fillRect(0, y, 3, hh); }
+    g.fillStyle = on ? `rgba(${col},${studio ? .06 : .09})` : `rgba(${TH.t},${studio ? 0 : .03})`; g.fillRect(0, y, w, hh);
+    if (on && !studio) { g.fillStyle = `rgb(${col})`; g.fillRect(0, y, 3, hh); }
     g.fillStyle = `rgba(${on ? col : TH.t},${on ? .6 : .3})`; g.font = '700 9px ui-monospace,monospace'; g.textBaseline = 'top';
     const label = lane === 'bg' ? 'БЭК' : isTr(S.layer) ? 'ПЕРЕВОД' : 'ОРИГИНАЛ';
     for (let row = 0; row < W.wordN[lane]; row++) {
@@ -210,16 +212,17 @@ function renderWave(force: boolean) {
     }
   }
   // source lines band (drag = move the whole line with all its words, double click = edit it in the list)
-  g.font = '12px system-ui'; g.textBaseline = 'middle';
+  g.font = '12px ' + face; g.textBaseline = 'middle';
   const rows = W.rows, nr = W.nr;
   if (W.showLines) S.lines.forEach((l, li) => {
     if (l.end < t0 || l.t > t1) return;
     const hh = G.lH / nr, y = G.lY + rows[li] * hh;
     const x1 = X(l.t), x2 = X(l.end), ac = l.agent === 'v2' ? TH.a2 : l.agent === 'v1000' ? TH.a : TH.t, other = !!l.agent && l.agent !== 'v1';
-    g.fillStyle = `rgba(${ac},${other ? .2 : .08})`; g.fillRect(x1, y + .5, Math.max(2, x2 - x1 - 2), hh - 1);
-    g.fillStyle = `rgba(${ac},${other ? .9 : .35})`; g.fillRect(x1, y, other ? 3 : 1, hh);
+    g.fillStyle = `rgba(${ac},${other ? .2 : .08})`;
+    if (studio) { g.beginPath(); g.roundRect(x1 + .5, y + .5, Math.max(1, x2 - x1 - 3), hh - 1, Math.min(8, hh / 2)); g.fill(); } else g.fillRect(x1, y + .5, Math.max(2, x2 - x1 - 2), hh - 1);
+    if (!studio || other) { g.fillStyle = `rgba(${ac},${other ? .9 : .35})`; if (studio) g.fillRect(x1 + 3, y + 4, 2, Math.max(2, hh - 8)); else g.fillRect(x1, y, other ? 3 : 1, hh); }
     if (W.drag?.type === 'line' && W.drag.onto === li) { g.fillStyle = 'rgba(255,209,102,.25)'; g.fillRect(x1, y, Math.max(2, x2 - x1 - 2), hh); g.strokeStyle = '#ffd166'; g.lineWidth = 2; g.strokeRect(x1 + 1, y + 1, Math.max(2, x2 - x1 - 4), hh - 2); g.lineWidth = 1; }
-    if (S.picked.has(li) || S.sel?.i === li) { g.strokeStyle = S.picked.has(li) ? `rgb(${TH.a})` : `rgba(${TH.t},.4)`; g.lineWidth = 1.5; g.strokeRect(x1 + .75, y + .75, Math.max(2, x2 - x1 - 3.5), hh - 1.5); g.lineWidth = 1; }
+    if (S.picked.has(li) || S.sel?.i === li) { g.strokeStyle = S.picked.has(li) ? `rgb(${TH.a})` : `rgba(${TH.t},.4)`; g.lineWidth = 1.5; g.beginPath(); g.roundRect(x1 + .75, y + .75, Math.max(2, x2 - x1 - 3.5), hh - 1.5, studio ? Math.min(8, hh / 2) : 0); g.stroke(); g.lineWidth = 1; }
     const main = l.text.trim();
     g.fillStyle = main ? `rgba(${TH.t},.65)` : `rgba(${TH.a2},.85)`;
     g.save(); g.beginPath(); g.rect(x1 + 4, y, Math.max(0, x2 - x1 - 8), hh); g.clip(); g.fillText(main ? plainW(l.text) : '♪ ' + plainW(l.bg?.text || l.bg?.tr || 'только бэк'), stick(x1) + 6, y + hh / 2); g.restore();
@@ -231,7 +234,7 @@ function renderWave(force: boolean) {
     g.textBaseline = 'middle'; g.globalAlpha = on ? 1 : .5;
     for (let i = 0; i < S.lines.length; i++) {
       const [y, hh] = laneY(lane, i), col = lane === 'bg' || S.lines[i].agent === 'v2' ? TH.a2 : TH.a;
-      g.font = laneFont(lane === 'bg' ? hh * 0.92 : hh);
+      g.font = laneFont(lane === 'bg' ? hh * 0.92 : hh, face);
       const l = S.lines[i]; let lo = l.t, hi = l.end; // words may sit outside the line's own span: cull by their real timings
       for (const s of l.sync?.[layer] || []) { if (s.a != null && s.a < lo) lo = s.a; if (s.b != null && s.b > hi) hi = s.b; }
       if (hi < t0 || lo > t1) continue;
@@ -240,9 +243,12 @@ function renderWave(force: boolean) {
         const x1 = X(wd.a), x2 = X(wd.b); if (x2 < -2 || x1 > w + 2) return;
         const sel = on && S.sel && S.sel.i === i && S.sel.k === k, bw = Math.max(2, x2 - x1);
         // Insets and quiet rounded blocks separate words without a wall of bright edges.
-        const block = () => { g.beginPath(); g.roundRect(x1 + 1, y + 2, Math.max(1,bw-2), Math.max(1,hh-4), Math.max(0,Math.min(5,(bw-2)/2,(hh-4)/2))); };
+        const block = () => { g.beginPath(); g.roundRect(x1 + 1, y + 2, Math.max(1,bw-2), Math.max(1,hh-4), Math.max(0,Math.min(studio ? 12 : 5,(bw-2)/2,(hh-4)/2))); };
         block();
-        if (wd.real) {
+        if (wd.real && studio) { // tonal block; the selected one is filled, a guessed one is dashed
+          g.fillStyle = `rgba(${col},${sel ? 1 : wd.g ? .1 : .22})`; g.fill();
+          if (wd.g) { g.setLineDash([3,3]); g.strokeStyle = `rgba(${sel ? TH.on : col},.6)`; g.stroke(); g.setLineDash([]); }
+        } else if (wd.real) {
           g.fillStyle = `rgba(${col},${sel ? .28 : wd.g ? .08 : .15})`; g.fill();
           if (on) { g.fillStyle = `rgba(${TH.t},.10)`; g.fillRect(x1, G.wY, 1, G.aEnd - G.wY); }
           g.strokeStyle = `rgba(${col},${sel ? 1 : wd.g ? .35 : .55})`; g.lineWidth = sel ? 2 : 1;
@@ -252,12 +258,12 @@ function renderWave(force: boolean) {
         } else { g.setLineDash([3,3]); g.strokeStyle = `rgba(${sel ? col : TH.t},${sel ? .9 : .25})`; g.stroke(); g.setLineDash([]); }
         if (bw >= 24) {
         g.save(); g.beginPath(); g.rect(x1 + 2, y, Math.max(0, x2 - x1 - 4), hh); g.clip();
-        g.fillStyle = wd.real ? `rgb(${TH.t})` : `rgba(${TH.t},.45)`; g.fillText((wd.b - wd.a >= 1 ? '✦ ' : '') + plainW(wd.word) + (wd.sp === false ? '-' : ''), stick(x1) + 5, y + hh / 2 + 1); g.restore();
+        g.fillStyle = wd.real ? `rgb(${sel && studio ? TH.on : TH.t})` : `rgba(${TH.t},.45)`; g.fillText((wd.b - wd.a >= 1 ? '✦ ' : '') + plainW(wd.word) + (wd.sp === false ? '-' : ''), stick(x1) + (studio ? 9 : 5), y + hh / 2 + 1); g.restore();
         }
         if (W.multi.some(m => m.i === i && m.k === k && m.layer === layer)) { g.globalAlpha = 1; g.strokeStyle = '#ffd166'; g.lineWidth = 2; g.strokeRect(x1 + 1, y + 1, bw - 2, hh - 2); g.lineWidth = 1; g.globalAlpha = on ? 1 : .5; }
         if (bw >= 14 && doubtful(S.lines[i].sync?.[layer]?.[k])) { // auto-timing was unsure here: check by ear (Q)
           g.strokeStyle = 'rgb(255,170,60)'; g.lineWidth = 1.5; g.strokeRect(x1 + 1, y + 1, bw - 2, hh - 2); g.lineWidth = 1;
-          g.fillStyle = 'rgb(255,170,60)'; g.font = '800 10px system-ui'; g.textBaseline = 'top'; g.fillText('?', x2 - 9, y + 1); g.font = laneFont(lane === 'bg' ? hh * 0.92 : hh); g.textBaseline = 'middle';
+          g.fillStyle = 'rgb(255,170,60)'; g.font = '800 10px system-ui'; g.textBaseline = 'top'; g.fillText('?', x2 - 9, y + 1); g.font = laneFont(lane === 'bg' ? hh * 0.92 : hh, face); g.textBaseline = 'middle';
         }
         W.boxes.push({ i, k, a: wd.a, b: wd.b, y, h: hh, real: !!wd.real, g: !!wd.g, lane, layer });
       });
