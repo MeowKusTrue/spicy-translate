@@ -4,7 +4,8 @@ import { DraftAgentPicker, AgentPicker } from './AgentPicker.tsx';
 import { memo, useEffect, type CSSProperties } from 'react';
 import { S, emit, ls, setVoff } from '../state.ts';
 import { pause, play, seekTo, setRate, setVolume, playbackSource, hasVoiceAudio, setPlaybackSource } from '../audio.ts';
-import { PV } from '../preview.ts';
+import { PV, buildPreview } from '../preview.ts';
+import { MOVE_NAMES, WORD_MOVES, type WordMove } from '../core/wordMoves.ts';
 import { loadAudioFile } from '../load.ts';
 import { trackKey } from '../persist.ts';
 import { clearCover, findCover, restoreCover, setCover } from '../cover.ts';
@@ -46,7 +47,9 @@ function Settings() {
       <div className="sh">Звук</div>
       <div className="srow" title="Клавиши [ и ] — медленнее / быстрее, ' — обычная"><span>Скорость</span><Seg items={RATES.map(r => [r, r + '×'] as [number, string])} value={S.rate} set={setRate} /></div>
       <div className="sh">Анимация</div>
-      <Switch id="fxChk" label="Анимация как в Spicy Lyrics" hint="подъём и свечение слов, долгие слоги по буквам" on={S.fx} set={v => flag('fx', v)} />
+      <Switch id="fxChk" label="Анимация слов" hint="выключи, если отвлекает: останется только заливка" on={S.fx} set={v => flag('fx', v)} />
+      <label className="srow"><span>Стиль<small>{S.move === 'spicy' ? 'так увидят слушатели' : 'только превью и запись видео; Spicy рисует по-своему'}</small></span>
+        <select id="wordMove" disabled={!S.fx} value={S.move} onChange={e => { S.move = e.target.value as WordMove; ls.set('wordMove', S.move); buildPreview(true); emit(); }}>{WORD_MOVES.map(m => <option key={m} value={m}>{MOVE_NAMES[m]}</option>)}</select></label>
       <Switch id="blurChk" label="Размывать соседние строки" on={S.blur} set={v => flag('blur', v)} />
       <div className="srow col">
         <span>Сдвиг анимации<small>отстаёт от звука → вправо, спешит → влево</small></span>

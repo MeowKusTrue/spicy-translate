@@ -40,7 +40,7 @@ test('right-click on selected words uses every represented row; Escape and outsi
 test('timeline word context menu changes singer without moving the word',async({page,request})=>{
  const current=async()=>(await(await request.get('/api/project')).json()).project.lines;
  const wave=(await page.locator('#wave').boundingBox())!;
- await page.mouse.click(wave.x+210,wave.y+20,{button:'right'});
+ await page.mouse.click(wave.x+210,wave.y+40,{button:'right'});
  await expect(page.getByRole('menu')).toHaveAttribute('aria-label','Исполнитель · строк: 1');
  await page.getByRole('menuitemradio',{name:'2 — Исполнитель 2',exact:true}).click();
  await expect.poll(async()=>(await current())[0].agent).toBe('v2');expect((await current())[0].sync).toEqual(lines[0].sync);
@@ -49,12 +49,13 @@ test('timeline word context menu changes singer without moving the word',async({
 test('word-only assignment splits a phrase and parallel translation, preserves spans, reloads and undoes once',async({page,request})=>{
  const line=wordLine;
  const current=async()=>(await(await request.get('/api/project')).json()).project.lines;
- const wave=(await page.locator('#wave').boundingBox())!;await page.mouse.click(wave.x+350,wave.y+20,{button:'right'});
+ const wave=(await page.locator('#wave').boundingBox())!;await page.mouse.click(wave.x+350,wave.y+40,{button:'right'});
  await page.getByRole('menuitem',{name:'Только слова: Исполнитель 2',exact:true}).click();
  await expect.poll(async()=>(await current()).map((l:any)=>[l.text,l.agent||'v1'])).toEqual([['первый','v1'],['тихий','v2'],['голос','v1']]);
  expect((await current()).flatMap((l:any)=>l.sync.orig)).toEqual(line.sync.orig);expect((await current()).map((l:any)=>l.tr)).toEqual(['first','quiet','voice']);
  await page.keyboard.press('Control+z');await expect.poll(current).toEqual([line]);
- await page.mouse.click(wave.x+350,wave.y+20,{button:'right'});await page.getByRole('menuitem',{name:'Только слова: Вместе 1+2',exact:true}).click();
+ const moved=(await page.locator('#wave').boundingBox())!;
+ await page.mouse.click(moved.x+350,moved.y+40,{button:'right'});await page.getByRole('menuitem',{name:'Только слова: Вместе 1+2',exact:true}).click();
  await expect.poll(async()=>(await current()).length).toBe(3);await page.reload();await expect.poll(async()=>(await current())[1].agent).toBe('v1000');
 });
 test('classic text editor resets and saves singer-only drafts without altering words',async({page,request})=>{

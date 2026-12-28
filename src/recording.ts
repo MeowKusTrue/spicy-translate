@@ -1,8 +1,13 @@
 import type { Line } from './core/types.ts';
-import { recordingCue, recordingMime, recordingRange, recordingSizes, type RecordingFormat } from './core/recording.ts';
+import { karaokeMotion } from './core/karaokeMotion.ts';
+import { plaqueAt, wordPose, type WordMove } from './core/wordMoves.ts';
+import { plainW, type TimedWord } from './core/index.ts';
+import { recordingWords, recordingCue, recordingMime, recordingRange, recordingSizes, type RecordingFormat } from './core/recording.ts';
 
 export interface RecordingScene {
   title: string; artist: string; lines: Line[]; cover?: CanvasImageSource;
+  /** caption style; absent = the whole line at once */
+  move?: WordMove;
 }
 export interface RecordingOptions {
   audio: Blob; canvas: HTMLCanvasElement; scene: RecordingScene;
@@ -10,6 +15,45 @@ export interface RecordingOptions {
   /** Linear listening gain only; exported audio stays at source level. Defaults to 1. */
   monitorGain?: number;
   onProgress?: (seconds: number) => void;
+}
+
+/** The line word by word, wrapped and shrunk until every row fits the box; a frame depends on time only. */
+function drawWords(c: CanvasRenderingContext2D, words: TimedWord[], move: WordMove, time: number, box: { x: number; y: number; width: number; height: number; px: number }) {
+  if (!words.length) return;
+  type Glyph = { word: TimedWord; text: string; x: number; w: number };
+  let px = box.px, rows: { w: number; glyphs: Glyph[] }[] = [];
+  for (;; px *= .9) {
+    c.font = `800 ${px}px sans-serif`; rows = [{ w: 0, glyphs: [] }];
+    const space = c.measureText(' ').width * (move === 'box' ? 1.5 : 1);
+    words.forEach((word, i) => {
+      const text = plainW(word.word), w = c.measureText(text).width, gap = i && words[i - 1].sp !== false ? space : 0;
+      let row = rows[rows.length - 1];
+      if (gap && row.w + gap + w > box.width) rows.push(row = { w: 0, glyphs: [] });
+      const x = row.w ? row.w + gap : 0; row.glyphs.push({ word, text, x, w }); row.w = x + w;
+    });
+    if (px < 14 || rows.length * px * 1.22 <= box.height && rows.every(r => r.w <= box.width)) break;
+  }
+  const glyphs = rows.flatMap((r, i) => r.glyphs.map(g => ({ ...g, x: box.x - r.w / 2 + g.x, y: box.y + (i - (rows.length - 1) / 2) * px * 1.22 })));
+  const { to, k } = move === 'box' ? plaqueAt(words, time) : { to: -1, k: 0 };
+  c.save(); c.textAlign = 'left'; c.textBaseline = 'middle';
+  if (to >= 0) {
+    const g = glyphs[to], from = to && glyphs[to - 1].y === g.y ? glyphs[to - 1] : g, pad = px * .18;
+    c.fillStyle = '#cfb4ec'; c.beginPath();
+    c.roundRect(from.x + (g.x - from.x) * k - pad, g.y - px * .6, from.w + (g.w - from.w) * k + pad * 2, px * 1.2, px * .26); c.fill();
+  }
+  glyphs.forEach((g, i) => {
+    const { a, b } = g.word, q = time <= a ? 0 : time >= b ? 1 : (time - a) / (b - a), spicy = karaokeMotion(q);
+    const v = move === 'spicy' ? { s: spicy.s, y: spicy.y, r: 0, p: q } : wordPose(move, time, a, b, [...g.text].length);
+    c.save(); c.translate(g.x + g.w / 2, g.y + v.y * px); c.rotate(v.r); c.scale(v.s, v.s);
+    const put = (color: string) => { c.fillStyle = color; c.fillText(g.text, -g.w / 2, 0); };
+    if (i === to) put('#241933');
+    else {
+      if (v.p < 1) put('rgba(255,255,255,.32)');
+      if (v.p > 0) { c.beginPath(); c.rect(-g.w / 2 - px * .1, -px, v.p < 1 ? g.w * v.p + px * .1 : g.w + px * .2, px * 2); c.clip(); put('#ffffff'); }
+    }
+    c.restore();
+  });
+  c.restore();
 }
 
 export function drawRecording(canvas: HTMLCanvasElement, scene: RecordingScene, time: number, spectrum?: Uint8Array) {
@@ -44,7 +88,8 @@ export function drawRecording(canvas: HTMLCanvasElement, scene: RecordingScene, 
   text(scene.artist, y + size + s * .12, s * .026, '#b9b1c5');
   const cue = recordingCue(scene.lines, time);
   if (cue) {
-    text(cue.text, h * .68, s * .038, '#ffffff', 2);
+    if (scene.move) drawWords(c, recordingWords(scene.lines, time), scene.move, time, { x: w / 2, y: h * .7, width: w - pad * 2, height: s * .17, px: s * .062 });
+    else text(cue.text, h * .68, s * .038, '#ffffff', 2);
     text(cue.translation, h * .82, s * .029, '#d8c3ef', 2);
   }
   const bars = 48, bw = (w - pad * 2) / bars;

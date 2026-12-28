@@ -440,6 +440,7 @@ class Aligner:
 
     def align(self, audio, t0, t1, text, lang, core=None):
         """core: (t, end) from LRC; letters outside it cost OUT_PEN per frame"""
+        if self.kind == 'giga': return self.align_giga(audio, t0, t1, text, core)
         import torch
         us = units(text)
         proc, model, vocab = self.load(lang)
@@ -458,12 +459,34 @@ class Aligner:
             model = self.m['mms' if self.kind == 'mms' else lang][1]
             with torch.no_grad():
                 lp = torch.log_softmax(model(x).logits[0].float(), -1).cpu().numpy()
+        return self.spans(lp, ids, owner, us, proc.tokenizer.pad_token_id, s0, s1, core)
+
+    def align_giga(self, audio, t0, t1, text, core=None):
+        import giga
+        if 'giga' not in self.m: self.m['giga'] = giga.Giga()
+        g, us = self.m['giga'], units(text)
+        ids, owner = self.tokens(us, g.vocab, 'giga')
+        s0, s1 = max(0, int(t0 * SR)), min(len(audio), int(t1 * SR))
+        if not ids or s1 - s0 < SR // 4: return None
+        sure = lambda got: float(np.mean([w[2] for w in got if w[2] is not None] or [0])) if got else -1.0
+        run = lambda x: self.spans(g.log_probs(x), ids, owner, us, g.blank, s0, s1, core)
+        late = int(giga.DELAY * SR)
+        x = audio[s0 + late:s1 + late]; x = np.pad(x, (0, s1 - s0 - len(x)))
+        best = run(x)
+        for k in giga.STRETCHES:  # frame length comes from the window, so times need no scaling back
+            if sure(best) >= giga.SURE: break
+            try: best = max(best, run(giga.stretch(x, k)), key=sure)
+            except Exception as e: print(f'giga x{k}: {type(e).__name__}: {e}', file=sys.stderr)  # keep what was already heard
+        return best
+
+    @staticmethod
+    def spans(lp, ids, owner, us, blank, s0, s1, core):
         fdur = (s1 - s0) / SR / len(lp)
         bias = None
         if core:
             ft = s0 / SR + np.arange(len(lp)) * fdur
             bias = np.where((ft < core[0] - LRC_TOL) | (ft > core[1] + LRC_TOL), -OUT_PEN, 0.0)
-        spans = viterbi(lp, ids, proc.tokenizer.pad_token_id, bias=bias)
+        spans = viterbi(lp, ids, blank, bias=bias)
         got = spans and to_units(us, owner, spans, fdur, s0 / SR, s1 / SR)
         if not got: return got
         # how sure the model is of each word: mean probability of its letters on the frames it got (no letters: unknown)
@@ -819,8 +842,8 @@ def main(argv=None):
     ap.add_argument('--passes', type=int, choices=[1,2,3], default=1, help='full recognition/alignment passes with agreement-filtered mean timings')
     ap.add_argument('--layers', choices=['both','orig','bgo'], default='both', help='existing text layers to synchronize')
     ap.add_argument('--song-lang', help='language of the song for --transcribe (ru, en…); default: detect')
-    ap.add_argument('--aligner', choices=['w2v', 'mms'], default='w2v', help='w2v: wav2vec2 xlsr per language; mms: torchaudio MMS-FA (multilingual)')
-    ap.add_argument('--bg-aligner', choices=['w2v', 'mms'], default='mms', help='aligner for backing vocals (default mms: bench.py median 416 -> 137 ms on «Пальма»)')
+    ap.add_argument('--aligner', choices=['w2v', 'mms', 'giga'], default='w2v', help='w2v: wav2vec2 xlsr per language; mms: torchaudio MMS-FA (multilingual); giga: GigaAM v4 (ru/en, CPU)')
+    ap.add_argument('--bg-aligner', choices=['w2v', 'mms', 'giga'], default='mms', help='aligner for backing vocals (default mms: bench.py median 416 -> 137 ms on «Пальма»)')
     ap.add_argument('--snap', type=float, default=0.0, help='s: move auto word starts to the nearest attack of the vocal stem within this window')
     ap.add_argument('--shift', type=float, default=0.0, help='s added to every auto word (constant model delay)')
     a = ap.parse_args(argv)

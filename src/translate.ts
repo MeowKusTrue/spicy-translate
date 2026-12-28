@@ -1,5 +1,6 @@
 // Translation: Google (unofficial gtx endpoint), copy-a-prompt, direct LLM call, paste a list/JSON back.
 import { plainW } from './core/index.ts';
+import { LLM_DEFAULTS, applyTranslations, llmRequest, llmText } from './core/llm.ts';
 import { S, emit, ls, status } from './state.ts';
 import { buildPreview } from './preview.ts';
 import { scheduleSave } from './persist.ts';
@@ -53,31 +54,29 @@ export function parseLLM(txt: string) {
   return arr.map((x, k) => typeof x === 'string' ? { i: k, tr: x } : { i: x.i ?? k, tr: String(x.tr ?? x.text ?? ''), ...(x.bg ? { bg: String(x.bg) } : {}) });
 }
 function applyTr(rows: { i: number; tr: string; bg?: string }[]) {
-  let n = 0; rows.forEach(r => {
-    const l = S.lines[r.i]; if (!l) return;
-    if (r.tr.trim()) { l.tr = r.tr.trim(); if (l.sync) delete l.sync.tr; n++; }
-    if (l.bg && r.bg && r.bg.trim()) { l.bg.tr = r.bg.trim(); if (l.sync) delete l.sync.bg; }
-  });
+  const n = applyTranslations(S.lines, rows.map(r => ({ i: r.i, tr: r.tr.trim() || undefined, bg: r.bg?.trim() || undefined })));
   if (n) S.layer = S.layer === 'bg' || S.layer === 'bgo' ? 'bg' : 'tr';
   refresh(); return n;
 }
 export async function llmTranslate() {
   if (!S.lines.length) return status('st2', 'Сначала загрузи текст.', 'err');
-  const { prov, key } = S.llm, model = S.llm.model.trim(), style = S.llm.style.trim();
-  let url = S.llm.url.trim().replace(/\/+$/, ''); if (!url && prov === 'anthropic') url = 'https://api.anthropic.com';
+  const { prov, key } = S.llm, def = LLM_DEFAULTS[prov], style = S.llm.style.trim();
+  const model = S.llm.model.trim() || def.model, url = S.llm.url.trim().replace(/\/+$/, '') || def.url;
   if (!model || !url) return status('st2', 'Укажи модель и Base URL.', 'err');
-  ls.set('llm', JSON.stringify({ prov, model, key: key.trim(), url: S.llm.url.trim(), style }));
+  if (prov !== 'openai' && !key.trim()) return status('st2', 'Вставь API-ключ.', 'err');
+  ls.set('llm', JSON.stringify({ prov, model: S.llm.model.trim(), key: key.trim(), url: S.llm.url.trim(), style }));
   const sys = 'Ты литературный переводчик текстов песен. Переводи на язык: ' + langName() + '. Передавай смысл, настроение, сленг и рифму естественно, не дословно; число слов в строке держи близко к оригиналу (подсветка идёт по словам). Одинаковые строки (припев) переводи одинаково. Не склеивай и не разбивай строки. Если у строки есть поле bg (фоновый вокал, бэки), переведи и его в поле bg. Ответ — ТОЛЬКО JSON-массив [{"i":число,"tr":"перевод","bg":"перевод бэка, только если был bg"}], ровно по одному элементу на каждую входную строку, без комментариев и markdown.';
   const user = 'Песня: ' + (S.meta.artist + ' — ' + S.meta.title) + '\n' + (style ? 'Заметки/глоссарий: ' + style + '\n' : '') + 'Строки:\n' + JSON.stringify(S.lines.map((l, i) => ({ i, text: plainW(l.text), ...(l.bg && l.bg.text.trim() ? { bg: plainW(l.bg.text) } : {}) })));
+  const songText = () => JSON.stringify(S.lines.map(l => [l.text, l.bg?.text])), before = songText();
   S.busyLlm = true; status('st2', 'LLM переводит всю песню…');
   try {
-    const k = key.trim();
-    const r = prov === 'anthropic'
-      ? await fetch(url + '/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': k, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify({ model, max_tokens: 8192, system: sys, messages: [{ role: 'user', content: user }] }) })
-      : await fetch(url + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', ...(k ? { authorization: 'Bearer ' + k } : {}) }, body: JSON.stringify({ model, temperature: 0.4, messages: [{ role: 'system', content: sys }, { role: 'user', content: user }] }) });
+    const req = llmRequest(prov, { url, model, key: key.trim(), sys, user });
+    const r = await fetch(req.url, req.init);
     if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + (await r.text()).slice(0, 160));
-    const j = await r.json(), txt = prov === 'anthropic' ? j.content.map((c: { text?: string }) => c.text || '').join('') : j.choices[0].message.content;
-    const n = applyTr(parseLLM(txt));
+    const rows = parseLLM(llmText(prov, await r.json()));
+    if (songText() !== before) throw new Error('текст песни изменился, пока шёл перевод, — запусти ещё раз');
+    snap();
+    const n = applyTr(rows);
     status('st2', n === S.lines.length ? 'Готово: переведена вся песня. Проверь и поправь.' : `Переведено ${n} из ${S.lines.length} строк — допиши недостающие.`, n === S.lines.length ? 'ok' : 'err');
   } catch (e) { status('st2', 'LLM: ' + (e as Error).message, 'err'); }
   S.busyLlm = false; emit();

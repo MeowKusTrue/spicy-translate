@@ -3,6 +3,8 @@
 import { useSyncExternalStore } from 'react';
 import { splitWords, syncComplete, units, wordList } from './core/index.ts';
 import type { Layer, Line, MetaEntry, Mode, WordSync } from './core/index.ts';
+import type { WordMove } from './core/wordMoves.ts';
+import type { LlmProvider } from './core/llm.ts';
 import type { AudioProgressState } from './core/audioProgress.ts';
 import type { AlignmentCandidate } from './core/autoAlign.ts';
 
@@ -32,7 +34,7 @@ export const S = {
   waveHints: ls.get('waveHints', '0') === '1', // optional timeline hover help, off by default
   waveView: 'wave' as 'wave' | 'spec', // the wave panel shows the waveform or a spectrogram
   chips: 'big' as 'big' | 'small' | 'off', // word chips under the wave
-  dock: false, fx: true, snap: true, onsetSnap: true, waveVoice: false, autoFit: false, fitPad: { a: 0, b: 0 }, loop: false, voff: 0, lat: 100, // autoFit: line ends follow their words (+fitPad ms of slack)
+  dock: false, fx: true, move: 'spicy' as WordMove, snap: true, onsetSnap: true, waveVoice: false, autoFit: false, fitPad: { a: 0, b: 0 }, loop: false, voff: 0, lat: 100, // autoFit: line ends follow their words (+fitPad ms of slack)
   align: null as null | (AudioProgressState & { device: string; sub?: string; elapsed?: number; cancelled?: boolean }), // auto-timing in progress
   alignPanel: null as null | { gpu: import('./autoAlign.ts').Gpu | null; st: import('./autoAlign.ts').SetupState | null; pick: string; err: string },
   backingReview: null as null | { candidates: Line[]; picked: Set<number>; audio: Blob; generation: number; project: string },
@@ -43,7 +45,7 @@ export const S = {
   // form fields
   q: '', manual: '', results: [] as LrclibHit[],
   exp: { spread: true, offset: '0', roman: false }, shiftMs: 100,
-  llm: { prov: 'openai', model: '', url: '', key: '', style: '' },
+  llm: { prov: 'gemini' as LlmProvider, model: '', url: '', key: '', style: '' },
   // ui
   st1: { msg: '', cls: '' } as Msg, st2: { msg: '', cls: '' } as Msg, toast: { msg: '', cls: '' } as Msg,
   save: { msg: '💾 —', cls: '' } as Msg, live: null as Msg | null,

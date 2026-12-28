@@ -207,7 +207,7 @@ src/load.ts      LRCLIB, ручной LRC, аудиофайл + автоподб
 src/folder.ts    папка проекта (приложение: команды Tauri, браузер: showDirectoryPicker)
 src/syllables.ts запомненные слоги (core/words.ts applySplits), core/sections.ts — секции
 src/genius.ts    Genius: поиск, текст поверх таймингов, сверка (core/genius.ts — разбор страницы, core/edit.ts textDiff)
-src/translate.ts Google, промпт для LLM, прямой вызов LLM, вставка списком/JSON
+src/translate.ts Google, промпт для LLM, прямой вызов Gemini / Claude / OpenAI-совместимых со своим ключом, вставка списком/JSON
 src/persist.ts   автосохранение (localStorage + аудио в IndexedDB), проект .spicy.json
 src/live.ts      связь с сервером: GET/PUT /api/project, опрос раз в 1.5 с
 src/hotkeys.ts   док и клавиатура

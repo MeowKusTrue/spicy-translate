@@ -10,16 +10,17 @@ test('overlapping phrases have separate hit targets, edit independently, undo an
     localStorage.setItem('lanes', JSON.stringify({ m: 88, b: 34, l: 26 }));
     localStorage.setItem('dockH', '500');
   });
-  await page.goto('/');
+  await page.setViewportSize({ width: 1440, height: 1000 }); await page.goto('/');
   await page.locator('#nav-sync').click();
   await page.locator('#help #helpClose').click();
   await page.locator('#segMain').click();
   await page.locator('#segOrig').click();
+  await page.locator('#syncLines .chip').first().click(); // the word actions take their place before measuring
+  await expect(page.locator('#wordBar')).toBeVisible();
   const canvas = page.locator('#wave');
   const box = (await canvas.boundingBox())!;
-  const scale = Math.max(0.3, Math.min(1, (box.height - 17 - 9 - 40) / (88 + 34 + 26)));
-  const rowHeight = Math.round(88 * scale) / 2;
-  const firstY = box.y + 3 + rowHeight / 2, secondY = box.y + 3 + rowHeight * 1.5;
+  const [top, height] = await page.locator('#timelineTracks').evaluate(e => ['--mY', '--mH'].map(v => parseFloat(getComputedStyle(e).getPropertyValue(v))));
+  const rowHeight = height / 2, firstY = box.y + top + rowHeight / 2, secondY = box.y + top + rowHeight * 1.5;
   // The exact same time points to different phrases depending on its row.
   await page.mouse.click(box.x + 2.4 * 140, secondY);
   await expect(page.locator('#syncLines .sl.cur .chip.sel')).toHaveText('второй');

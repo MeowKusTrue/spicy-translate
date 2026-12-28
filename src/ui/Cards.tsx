@@ -12,6 +12,7 @@ import { loadManual, loadTrack, openLyricsFile, search, setMode } from '../load.
 import { selectWord, snap, doUndo, doRedo } from '../sync.ts';
 import { CompactLines } from './CompactLines.tsx';
 import { ModePicker } from './Studio.tsx';
+import { LLM_DEFAULTS, readProvider } from '../core/llm.ts';
 import { LANGS, applyPaste, autoTranslate, clearTr, copyPrompt, llmTranslate } from '../translate.ts';
 import { copyTTML, download, gotoQa, reviewProject, saveLRC, saveProjectFile, saveProjectWithAudio, saveSRT, toggleCode } from '../exporting.ts';
 import { drawWave } from '../waveform/wave.ts';
@@ -170,7 +171,7 @@ function LineRow({ i }: { i: number }) {
 }
 
 export function TranslateCard() {
-  const llm = (k: keyof typeof S.llm) => ({ value: S.llm[k], onChange: (e: { target: { value: string } }) => set(() => S.llm[k] = e.target.value) });
+  const llm = (k: 'model' | 'url' | 'key' | 'style') => ({ value: S.llm[k], onChange: (e: { target: { value: string } }) => set(() => S.llm[k] = e.target.value) });
   return <section className="card">
     <h2>Перевод</h2>
     <div className="grid2">
@@ -191,15 +192,15 @@ export function TranslateCard() {
     <details className="llm" id="llmBox">
       <summary>🤖 Перевод через LLM (с контекстом всей песни)</summary>
       <div className="grid2">
-        <select id="llmProv" {...llm('prov')}><option value="openai">OpenAI-совместимый (OpenRouter, Ollama, LM Studio…)</option><option value="anthropic">Anthropic (Claude)</option></select>
-        <input type="text" id="llmModel" placeholder="модель, напр. claude-sonnet-5-5" {...llm('model')} />
+        <select id="llmProv" value={S.llm.prov} onChange={e => set(() => S.llm = { ...S.llm, prov: readProvider(e.target.value), model: '', url: '', key: '' })}><option value="gemini">Gemini (свой ключ)</option><option value="openai">OpenAI-совместимый (OpenRouter, Ollama, LM Studio…)</option><option value="anthropic">Anthropic (Claude)</option></select>
+        <input type="text" id="llmModel" placeholder={LLM_DEFAULTS[S.llm.prov].model || 'модель, напр. claude-sonnet-5-6'} {...llm('model')} />
       </div>
       <div className="grid2">
-        <input type="text" id="llmUrl" placeholder="Base URL (openai: https://openrouter.ai/api/v1)" {...llm('url')} />
-        <input type="text" id="llmKey" placeholder="API-ключ (хранится только в этом браузере)" {...llm('key')} />
+        <input type="text" id="llmUrl" placeholder={LLM_DEFAULTS[S.llm.prov].url || 'Base URL, напр. https://openrouter.ai/api/v1'} {...llm('url')} />
+        <input type="password" autoComplete="off" id="llmKey" placeholder="API-ключ (хранится только в этом браузере)" {...llm('key')} />
       </div>
       <textarea id="llmStyle" style={{ minHeight: 60, marginTop: 8 }} placeholder="Стиль и глоссарий: «разговорный, мат оставляй», «gaslighter = газлайтер», имена не переводить…" {...llm('style')} />
-      <div className="row" style={{ marginTop: 8 }}><button className="pri" id="btnLlm" disabled={S.busyLlm} onClick={llmTranslate}>Перевести через LLM</button><small className="hint" style={{ margin: 0 }}>Ключ уходит напрямую провайдеру. Нет ключа — используй «Промпт для LLM».</small></div>
+      <div className="row" style={{ marginTop: 8 }}><button className="pri" id="btnLlm" disabled={S.busyLlm} onClick={llmTranslate}>Перевести через LLM</button><small className="hint" style={{ margin: 0 }}>Ключ уходит напрямую провайдеру.{S.llm.prov === 'gemini' && <> Взять его: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio</a>.</>} Нет ключа — используй «Промпт для LLM».</small></div>
     </details>
     <div id="pasteBox" hidden={S.paste == null} style={{ marginTop: 10 }}>
       <textarea id="pasteTa" placeholder="Вставь сюда готовый перевод — по одной строке на строку оригинала (нумерация «1.» тоже ок)" value={S.paste || ''} onChange={e => set(() => S.paste = e.target.value)} />

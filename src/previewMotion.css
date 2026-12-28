@@ -3,3 +3,11 @@
 #lyrIn .pl .w.lg{display:inline-flex}
 #lyrIn .pl .w .lt{flex-shrink:0;transform-origin:50% 50%}
 #lyrIn .pl .w[data-estimated=true]{background-clip:text;-webkit-background-clip:text}
+/* Plaque caption style: one rounded box behind the text travels between words. */
+#lyrIn .pl{position:relative}
+#lyrIn .pl:has(>.plaque){isolation:isolate}
+#lyrIn .plaque{position:absolute;left:0;top:0;z-index:-1;border-radius:.24em;background:var(--acc);pointer-events:none;box-sizing:content-box;padding:0 .16em;margin-left:-.16em}
+#lyrIn .plaque[hidden],.preview-edit-host>.plaque{display:none!important}
+#lyrIn .pl.act .w.onbox,#lyrIn .pl.act .w.onbox .lt{background-image:none;text-shadow:none;color:var(--acc-txt);-webkit-text-fill-color:var(--acc-txt)}
+/* Typing shows whole letters: no soft edge on the fill. */
+#lyrIn[data-move=type] .pl.act .w:not(.lg){background-image:linear-gradient(90deg,rgba(255,255,255,var(--ga)) var(--gp,0%),rgba(255,255,255,var(--ge)) var(--gp,0%))}

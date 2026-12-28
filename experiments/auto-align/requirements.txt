@@ -5,4 +5,6 @@ transformers>=4.40
 demucs==4.0.1
 # optional: lead/backing split (UVR karaoke model). GPU build: audio-separator[gpu]
 audio-separator[cpu]
+onnxruntime  # GigaAM aligner (audio-separator brings it too)
+huggingface_hub
 audioread  # audio-separator imports it but does not declare it

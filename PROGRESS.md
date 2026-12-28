@@ -115,3 +115,10 @@ SEA API26 и новый UI проверены на отдельном порту
 - Whole-line .5 minimum CTC score vetoed rows with high mean and stable weak short words. Consensus now requires finite[0,1] mean>=.65 plus unchanged unique whole-line boundary majority/tolerances. Per-word low scores preserved for review. Strict acoustic recovery gate unchanged. Equal-coverage ASR paths prefer fewer insertions while distinct exact occurrences remain ambiguous.
 - Recorded real bounded CTC3pass inference accepted14rows with old confidence policy,33with phrase mean. Added explicit row-bound clipping with c=0 on adjusted edges; wholly out-of-window or <20ms words reject row. Final isolated full planner replay changes31/49rows,18unresolved;0report overlaps,4short drafts. No accuracy or ground-truth claim; no timing sort or waveform snapping. Cached located-mode realCTC changes9rows and records rejection reasons.
 - Structured alignmentDiagnostics separates missing windows, model failure, low confidence, pass disagreement, neighbour/bound conflict; compact user warning. Typecheck460unit/build,52Python,14browser cases passed (one old text assertion updated and rerun). No user audio, TTML or live state modified.
+
+## 2026-12-28 — 1.10.0: перевод через Gemini, стили слов, GigaAM
+- Перевод: `src/core/llm.ts` (запрос, ответ, запись строк — общая с MCP). Gemini по умолчанию, ключ уходит в заголовке; оборванный ответ — ошибка; Ctrl+Z; смена провайдера очищает ключ. `set_translations` принимает `bg`.
+- Стили слов: `src/core/wordMoves.ts`, превью и видео; «spicy» не изменён (паритет).
+- GigaAM v4 CTC int8 на процессоре — опция `giga`, API 29. «Лавочка»: 59 мс против 36 у wav2vec2, медиана трёх моделей 35. Умолчания не менялись. Ускоренный / замедленный голос не измерен.
+- Material: только макет `docs/design-explorations/material/index.html`; интерфейс не трогать до «ок» владельца. Утверждён Graphite Studio.
+- Следующий шаг: ответ владельца по макету; замер GigaAM на `--speed 1.25 / 0.8` через `bench_aligners.py`.

@@ -72,6 +72,7 @@ describe('auto alignment models and backing import', () => {
       .toEqual(['--sep', 'roformer', '--asr', 'large-v3', '--aligner', 'mms', '--transcribe', '--detect-back', '--song-lang', 'ru']);
     expect(alignArgs(new URLSearchParams('sep=kim-vocal-2')))
       .toEqual(['--sep', 'kim-vocal-2', '--asr', 'turbo', '--aligner', 'w2v']);
+    expect(alignArgs(new URLSearchParams('aligner=giga'))).toEqual(['--sep', 'htdemucs', '--asr', 'turbo', '--aligner', 'giga']);
     expect(alignArgs(new URLSearchParams('sep=../../file&asr=--force&aligner=evil&lang=--force&detectBack=true')))
       .toEqual(['--sep', 'htdemucs', '--asr', 'turbo', '--aligner', 'w2v']);
   });
@@ -95,6 +96,7 @@ describe('auto alignment models and backing import', () => {
     const versions = files.map(file => fs.readFileSync(new URL(file, import.meta.url), 'utf8').match(/(?:SERVER_API|API)(?::\s*u32)?\s*=\s*(\d+)/)?.[1]);
     expect(versions).not.toContain(undefined); expect(new Set(versions).size).toBe(1);
     const config = JSON.parse(fs.readFileSync(new URL('../desktop/src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
+    expect(config.bundle.resources['../../experiments/auto-align/giga.py']).toBe('auto-align/giga.py');
     expect(config.bundle.resources['../../experiments/auto-align/line_windows.py']).toBe('auto-align/line_windows.py');
   });
   it('allows the dialog command used by native confirmation in the desktop editor', () => {

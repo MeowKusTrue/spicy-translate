@@ -14,7 +14,8 @@ test.beforeEach(async ({ page, request }) => {
 
 test('all commands move above the preview; timeline and lines can hide without hiding quick actions', async ({ page }) => {
   await expect(page.locator('#wordBar')).toBeHidden();
-  await page.locator('#btnEditorCommands').click(); await expect(page.locator('#wbF')).toBeVisible(); await expect(page.locator('#btnJoin')).toBeVisible();
+  await page.locator('#btnEditorCommands').click(); await expect(page.locator('#btnAutoAlign')).toBeVisible();
+  await page.locator('#ln0 .compact-text').first().click(); await expect(page.locator('#wbF')).toBeVisible(); await expect(page.locator('#btnJoin')).toBeVisible();
   const toolbar = (await page.locator('#editorToolbar').boundingBox())!, main = (await page.locator('main').boundingBox())!;
   expect(toolbar.y + toolbar.height).toBeLessThanOrEqual(main.y + 1);
   await page.locator('#btnEditorCommands').click(); await page.locator('#btnToggleTimeline').click(); await expect(page.locator('#dock')).toBeHidden();

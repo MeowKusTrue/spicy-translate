@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { S } from '../state.ts';
 import { pause, volumeGain } from '../audio.ts';
+import { MOVE_NAMES, WORD_MOVES, type WordMove } from '../core/wordMoves.ts';
 import { drawRecording, recordVideo, type RecordingScene } from '../recording.ts';
 import { recordingFilename, recordingRange, recordingSizes, type RecordingFormat } from '../core/recording.ts';
 import '../recording.css';
@@ -15,7 +16,7 @@ export function openRecording() {
   pause();
   const snapshot: Snapshot = {
     audio: S.audioBlob, duration: S.duration, cover: S.cover, monitorGain: volumeGain(S.vol),
-    scene: { title: S.meta.title, artist: S.meta.artist, lines: structuredClone(S.lines) },
+    scene: { title: S.meta.title, artist: S.meta.artist, move: S.move, lines: structuredClone(S.lines) },
   };
   const host = document.createElement('div'); document.body.append(host);
   const root = createRoot(host), focus = document.activeElement;
@@ -49,7 +50,7 @@ export function RecordingModal({ snapshot, onClose }: { snapshot: Snapshot; onCl
     const finish = (ok: boolean) => {
       if (!active) return;
       clearTimeout(timeout); active = false;
-      if (ok) setScene({ ...snapshot.scene, cover: image });
+      if (ok) setScene(current => ({ ...current, cover: image }));
       else setNotice('Обложку загрузить не удалось. Видео будет с музыкальной иконкой.');
       setCoverReady(true);
     };
@@ -94,6 +95,7 @@ export function RecordingModal({ snapshot, onClose }: { snapshot: Snapshot; onCl
           <label>Начало, сек<input type="number" min="0" max={snapshot.duration} step="0.1" value={Number.isNaN(start) ? '' : start} onChange={e => setStart(e.target.valueAsNumber)} /></label>
           <label>Конец, сек<input type="number" min="0" max={snapshot.duration} step="0.1" value={Number.isNaN(end) ? '' : end} onChange={e => setEnd(e.target.valueAsNumber)} /></label>
         </fieldset>
+        <fieldset disabled={busy}><legend>Текст</legend><label>Стиль слов<select id="recordingMove" value={scene.move || ''} onChange={e => setScene({ ...scene, move: (e.target.value || undefined) as WordMove | undefined })}><option value="">Строка целиком</option>{WORD_MOVES.map(m => <option key={m} value={m}>{MOVE_NAMES[m]}</option>)}</select></label></fieldset>
         <p className="hint">{recordingSizes[format].join(' × ')} · 30 fps · со звуком<br />Запись идёт в реальном времени. Держите окно открытым. Закрытие отменит текущую запись.</p>
         {!snapshot.audio && <p role="alert">Сначала загрузите аудио в проект.</p>}
         {notice && <p className="hint">{notice}</p>}

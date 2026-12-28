@@ -126,7 +126,7 @@ function TimelineSelection() {
       <button className="sm" id="timelineListenWord" disabled={!S.sel || !S.hasAudio} onClick={playSel}>Слушать слово</button>
       <button className="sm" id="timelineExactTime" aria-expanded={inspectorOpen()} aria-controls="wordInspector" onClick={toggleInspector}>Точное время</button>
     </div>
-    <fieldset className="timeline-context-actions" hidden={!S.sel} disabled={!!S.editDraft} aria-label="Действия выбранного слова">
+    <fieldset className="timeline-context-actions" hidden={!S.sel} disabled={!!S.editDraft && S.editDraft.owner !== 'preview'} aria-label="Действия выбранного слова">
       <WordActions />
     </fieldset>
   </div>;
@@ -242,6 +242,7 @@ export function EditorToolbar() {
   const changeLayout = () => { ls.set('simpleEditor', simple ? '0' : '1'); emit(); };
   useEffect(() => { const el = ref.current; if (!el) return; const resize = () => { document.documentElement.style.setProperty('--editorToolbarH', el.getBoundingClientRect().height + 'px'); drawWave(); }; const o = new ResizeObserver(resize); o.observe(el); resize(); return () => o.disconnect(); }, []);
   const progress = layerProgress(S.lines, S.layer), inspect = inspectorOpen(), width = () => document.getElementById('wave')?.clientWidth || 800;
+  const syllables = <button id="btnQuickSyllables" className="sm" disabled={!!S.editDraft && S.editDraft.owner !== 'preview'} onClick={openSyllableReview}>По слогам</button>;
   return <div id="editorToolbar" className="editor-toolbar" ref={ref} hidden={S.page !== 'sync'}>
     <div className="editor-quickbar">
       {studio && <div className="graphite-view-picker" role="group" aria-label="Рабочее полотно">
@@ -250,6 +251,7 @@ export function EditorToolbar() {
       </div>}
       <button id="btnSimpleEditor" className="sm" aria-pressed={simple} onClick={changeLayout}>{simple ? 'Все инструменты' : 'Упростить вид'}</button>
       <button id="btnFitEveryLine" className="sm" disabled={!!S.editDraft && S.editDraft.owner !== 'preview'} onClick={() => fitLines()}>Подогнать все строки</button>
+      {!studio && syllables}
       <button id="btnQuickCopyTiming" className="sm" disabled={!S.sel||!!S.editDraft} onClick={copyTiming}>Копировать ритм</button>
       <button id="btnQuickPasteTiming" className="sm" disabled={(!S.sel && !S.picked.size)||!!S.editDraft} title={timingClipboardInfo()} onClick={pasteTimingHere}>Вставить тайминги</button>
       <TimingPasteOptions />
@@ -271,7 +273,7 @@ export function EditorToolbar() {
     {studio ? (tools && <SelectionBar />) : simple ? <p className="hint" style={{ margin: '4px 14px 8px' }}>1. Выбери строку слева. 2. Двойной клик по тексту — правка. 3. Тяни слова на таймлайне — время. Готово? Открой «Экспорт».</p> : <SelectionBar />}
     <fieldset disabled={!!S.editDraft && S.editDraft.owner !== 'preview'} id="editorCommands" className="editor-commands" hidden={(!studio && simple) || !tools}>
     <div className="bar">
-      <button id="btnQuickSyllables" className="sm" disabled={!!S.editDraft && S.editDraft.owner !== 'preview'} onClick={openSyllableReview}>По слогам</button>
+      {studio && syllables}
       <button hidden={minimal} id="btnQuickProperties" className="sm" aria-pressed={inspect} onClick={toggleInspector}>Свойства</button>
       <label className="row"><input id="waveHints" type="checkbox" checked={S.waveHints} onChange={e => { S.waveHints = e.target.checked; ls.set('waveHints', S.waveHints ? '1' : '0'); const tip = document.getElementById('waveTip'); if (tip && !S.waveHints) tip.hidden = true; emit(); }} />Подсказки при наведении на таймлайн</label>
       <b className="ttl">Редактор слов</b>

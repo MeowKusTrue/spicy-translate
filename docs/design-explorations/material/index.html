@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Макет Spicy Material</title>
+<meta name="claude:search" content="Интерактивный макет редактора синхронных переводов песен в стиле Material: список строк, караоке-предпросмотр, таймлайн слов и волна. Можно играть, перематывать, выбирать строки и слова, менять стиль анимации. Тёмный сине-серый фон, голубой акцент, кнопки-пилюли, крупные скругления. Karaoke lyrics editor mock-up.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f9,#111318);--card:light-dark(#fff,#1b1d24);--up:light-dark(#eceef4,#272a33);--ink:light-dark(#1a1b21,#e3e2e9);--ink2:light-dark(#43464f,#c4c6d0);--acc:light-dark(#2f5bb7,#adc6ff);--on:light-dark(#fff,#0a2e69);--ton:light-dark(#d8e2ff,#3b4663);--onton:light-dark(#0a2e69,#d8e2ff);--line:light-dark(rgb(20 25 40/.12),rgb(230 230 240/.1));--wave:light-dark(#b4b9c7,#474a57);--bad:light-dark(#ba1a1a,#ffb4ab);--e:cubic-bezier(.23,1,.32,1)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Golos Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,p{margin:0}h2{font-size:18px;font-weight:600}small{font-size:13px;color:var(--ink2)}
+button,select,input[type=search]{font:500 15px "Golos Text",system-ui,sans-serif;color:var(--ink);height:44px;border:0;border-radius:999px;background:transparent;padding:0 18px;transition:background .16s var(--e),color .16s var(--e),scale .16s var(--e)}
+button{cursor:pointer;white-space:nowrap}button:hover{background:var(--up)}button:active{scale:.97}
+:is(button,select,input):focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.fill{background:var(--acc);color:var(--on);font-weight:600}.fill:hover{background:var(--acc);filter:brightness(1.07)}
+.ton,.ton:hover,[aria-pressed=true],[aria-pressed=true]:hover,[aria-selected=true],[aria-selected=true]:hover{background:var(--ton);color:var(--onton)}
+select{background:var(--up);padding-right:12px}select option{background:var(--card);color:var(--ink)}
+.app{display:grid;gap:12px;padding:12px;grid-template-columns:minmax(300px,5fr) minmax(0,7fr);grid-template-rows:auto minmax(420px,1fr) auto;min-height:100vh}
+.card{background:var(--card);border-radius:28px;display:flex;flex-direction:column;overflow:hidden}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0 4px}
+header h1{font-size:19px;font-weight:700;line-height:1.2;padding-right:14px}header h1 small{display:block;font-weight:400}
+.sp{flex:1}.grp{display:flex;gap:4px;background:var(--card);border-radius:999px;padding:4px}.grp button{height:44px}
+.head{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:16px 16px 10px 22px}
+.app .find{margin:0 16px 8px;background:var(--up);width:calc(100% - 32px)}
+.find::placeholder{color:var(--ink2)}
+#rows{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--wave) transparent;padding:0 10px 14px;flex:1 1 0}
+.row{display:grid;grid-template-columns:52px 1fr;gap:4px;width:100%;height:auto;text-align:left;padding:12px 14px;border-radius:20px;white-space:normal;align-items:baseline}
+.row b{font-weight:500;font-size:17px;display:block}.row time,.num{font-variant-numeric:tabular-nums;font-size:14px;color:var(--ink2)}
+.row[aria-pressed=true] :is(time,small){color:inherit}.row i{font-style:normal;color:var(--bad);font-size:13px}
+.lyr{position:relative;flex:1;overflow:hidden;min-height:260px;-webkit-mask:linear-gradient(transparent,#000 16%,#000 84%,transparent);mask:linear-gradient(transparent,#000 16%,#000 84%,transparent)}
+#ly{position:absolute;inset:0 32px auto;transition:transform .5s var(--e)}
+.pl{position:relative;isolation:isolate;font-size:clamp(25px,3vw,40px);font-weight:800;line-height:1.25;padding:13px 0;opacity:.32;transition:opacity .28s var(--e);cursor:pointer}
+.pl.on{opacity:1}.pl small{display:block;font-size:.5em;font-weight:500;line-height:1.5}
+.pl span{display:inline-block;margin-right:.36em;--p:0%;background:linear-gradient(90deg,var(--ink) var(--p),color-mix(in srgb,var(--ink) 34%,transparent) calc(var(--p) + var(--soft,12%)));-webkit-background-clip:text;background-clip:text;color:transparent}
+.pl:not(.on) span{--p:100%!important;transform:none!important}
+.pl .lit{background:none;color:var(--on)}
+.plq{position:absolute;left:0;top:0;z-index:-1;border-radius:.28em;background:var(--acc)}.plq[hidden]{display:none}
+.play{display:flex;align-items:center;gap:14px;padding:4px 20px 14px}.play .fill{width:56px;height:56px;padding:0;flex:none;display:grid;place-items:center}
+.sq{--f:0%;position:relative;height:44px;flex:1}.sq:before,.sq:after{content:"";position:absolute;pointer-events:none}
+.sq:before{inset:14px calc(100% - var(--f) + 3px) 14px 0;background:var(--acc);--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='16'%3E%3Cpath d='M-6 8Q0 0 6 8T18 8T30 8' fill='none' stroke='%23000' stroke-width='4'/%3E%3C/svg%3E");-webkit-mask:var(--m) 0 50%/24px 16px repeat-x;mask:var(--m) 0 50%/24px 16px repeat-x}
+.sq:after{inset:20px 0 20px calc(var(--f) + 5px);border-radius:2px;background:var(--wave)}
+.sq input{appearance:none;position:absolute;inset:0;width:100%;height:100%;margin:0;background:none;cursor:pointer;z-index:1}
+.sq input::-webkit-slider-thumb{appearance:none;width:5px;height:24px;border-radius:3px;background:var(--acc)}.sq input::-moz-range-thumb{width:5px;height:24px;border:0;border-radius:3px;background:var(--acc)}
+.tl{grid-column:1/-1}.view{position:relative;overflow:hidden;height:226px;margin:0 12px;border-radius:20px;background:var(--bg);touch-action:pan-y}
+#trk{position:absolute;inset:0 auto 0 0;will-change:transform}
+#trk>*{position:absolute}.tick{top:6px;font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.wd{height:56px;top:34px;padding:0 12px;border-radius:14px;background:var(--up);font-weight:600;font-size:16px;text-align:left;overflow:hidden;text-overflow:ellipsis}
+.wd.bk{top:98px;height:38px;font-size:14px;font-weight:500;background:transparent;box-shadow:inset 0 0 0 1px var(--wave)}
+.wd[aria-pressed=true]{background:var(--acc);color:var(--on)}.wd:active{scale:1}
+#wv{top:146px;height:70px;left:0}
+.cur{position:absolute;inset:0 auto 0 30%;width:2px;border-radius:2px;background:var(--bad);pointer-events:none}
+.foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 16px 14px 22px}
+.about{padding:44px max(16px,5vw) 60px;background:var(--card)}.about>div{max-width:1240px;margin:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 36px}
+.about h2{font-size:32px;line-height:1.1;font-weight:700;grid-column:1/-1}.about h3{margin:0 0 6px;font-size:18px}.about p{color:var(--ink2);font-size:16px;max-width:60ch}
+@media(max-width:860px){.app{grid-template-columns:minmax(0,1fr);grid-template-rows:none}.lst{order:3;height:420px}.pre{order:1;height:460px}.tl{order:2}.about>div{grid-template-columns:minmax(0,1fr)}#ly{inset:0 22px auto}.pl{font-size:28px}.grp{overflow-x:auto;max-width:100%}.play{gap:10px;padding-inline:14px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<div class="app">
+<header><h1>После дождя<small>Демо-проект · сохранено</small></h1>
+<div class="grp" role="tablist" id="tabs"><button role="tab" aria-selected="false">Текст</button><button role="tab" aria-selected="false">Перевод</button><button role="tab" aria-selected="true">Синхра</button><button role="tab" aria-selected="false">Проверка</button></div>
+<span class="sp"></span><button>Проекты</button><button class="ton">Авто-тайминг</button><button class="fill">Экспортировать</button></header>
+<section class="card lst"><div class="head"><h2>Строки</h2><small id="cnt"></small><span class="sp"></span><button class="ton">Добавить строку</button></div>
+<input type="search" class="find" id="find" placeholder="Найти строку" aria-label="Найти строку"><div id="rows"></div></section>
+<section class="card pre"><div class="head"><h2>Предпросмотр</h2><span class="sp"></span><label><small>Стиль слов </small><select id="mv"><option value="spicy">Как в Spicy Lyrics</option><option value="pop">По слову</option><option value="box" selected>Плашка</option><option value="type">Печать</option><option value="rise">Взлёт</option></select></label></div>
+<div class="lyr"><div id="ly"></div></div>
+<div class="play"><button class="fill" id="pp" aria-label="Играть или пауза"></button><div class="sq" id="sq"><input type="range" id="sk" min="0" step="0.01" aria-label="Позиция"></div><span class="num" id="ck"></span></div></section>
+<section class="card tl"><div class="head"><h2>Таймлайн</h2><span class="sp"></span><button id="zo" aria-label="Отдалить">−</button><button id="zi" aria-label="Приблизить">+</button></div>
+<div class="view" id="vw"><div id="trk"></div><div class="cur"></div></div>
+<div class="foot"><b id="sw"></b><span class="num" id="st"></span><span class="sp"></span><button id="pv">Предыдущее слово</button><button id="nx">Следующее слово</button><button class="ton" id="hr">Слушать слово</button></div></section>
+</div>
+<section class="about"><div><h2>Что меняется против Graphite Studio</h2>
+<div><h3>Остаётся</h3><p>Порядок работы, место панелей, волна, дорожки основы и бэков, проверка перед экспортом. Менять привычки не придётся.</p></div>
+<div><h3>Меняется</h3><p>Линии и рамки уступают место карточкам со скруглением 28 px. Кнопки становятся пилюлями высотой 44 px. Акцент один, голубой. Шрифт Golos Text. Перемотка волнистая.</p></div>
+<div><h3>Чем платим</h3><p>Крупные кнопки и отступы занимают место: на том же экране видно меньше строк, а панель структуры песни придётся прятать в меню. Для долгой разметки Graphite плотнее.</p></div>
+<p>Песня и тайминги в макете выдуманы. Работают воспроизведение без звука, перемотка, выбор строк и слов, поиск, масштаб и стили анимации. Остальные кнопки показаны для вида.</p></div></section>
+<script>{
+const $=i=>document.getElementById(i),esc=s=>s.replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`)
+const L=[['Город уснул под дождём','The city fell asleep in the rain',1,3.6],['Тихий трамвай уходит','A quiet tram departs',4.2,6.8],['Мы оставим свет у окна','We leave a light by the window',7.3,11,'Свет у окна'],['Когда дождь покинет город','When the rain leaves the city',11.6,14.6],['Я узнаю твои шаги','I will know your footsteps',15.1,17.9],['Мы оставим свет у окна','We leave a light by the window',18.5,22.2,'Свет у окна'],['До утра','Until morning',22.9,25]].map(([o,t,a,b,bg])=>({o,t,a,b,bg,w:cut(o,a,b),bw:bg?cut(bg,b-1.7,b+.1):[]}))
+function cut(s,a,b){const w=s.split(' '),n=w.map(x=>x.length+2),sum=n.reduce((x,y)=>x+y);let c=a;return w.map((x,i)=>{const r={x,a:c,b:c+(b-a)*n[i]/sum*.94};c+=(b-a)*n[i]/sum;return r})}
+const D=26,all=L.flatMap((l,i)=>l.w.map((w,k)=>({...w,i,k})));let T=8.4,play=!matchMedia('(prefers-reduced-motion:reduce)').matches,Z=170,sel=all.findIndex(w=>w.i==2&&w.k==1),stop=0,last=0,cur=-1
+const f=t=>`${Math.floor(t/60)}:${(t%60).toFixed(2).padStart(5,'0')}`,cl=x=>Math.min(1,Math.max(0,x)),eo=x=>1-(1-cl(x))**3,bk=x=>1+2.2*(cl(x)-1)**3+1.2*(cl(x)-1)**2
+$('sk').max=D
+function rows(){const q=$('find').value.toLowerCase(),v=L.map((l,i)=>[l,i]).filter(([l])=>(l.o+l.t).toLowerCase().includes(q));$('cnt').textContent=v.length+' из '+L.length
+$('rows').innerHTML=v.map(([l,i])=>`<button class="row" data-i="${i}" aria-pressed="${i==all[sel].i}"><time>${f(l.a).slice(0,4)}</time><span><b>${esc(l.o)}</b><small>${esc(l.t)}</small>${l.bg?`<br><small>Бэк: ${esc(l.bg)}</small>`:''}</span></button>`).join('')||'<p style="padding:14px">Ничего не найдено. Попробуй другое слово.</p>'}
+$('ly').innerHTML=L.map((l,i)=>`<div class="pl" data-i="${i}"><i class="plq" hidden></i>${l.w.map(w=>`<span>${esc(w.x)}</span>`).join('')}<small>${esc(l.t)}</small></div>`).join('')
+const P=[...document.querySelectorAll('.pl')]
+function track(){let h='';for(let t=0;t<=D;t++)h+=`<span class="tick" style="left:${t*Z}px">${f(t).slice(0,4)}</span>`
+h+=all.map((w,n)=>`<button class="wd" data-n="${n}" aria-pressed="${n==sel}" style="left:${w.a*Z}px;width:${(w.b-w.a)*Z}px">${esc(w.x)}</button>`).join('')
+h+=L.flatMap(l=>l.bw).map(w=>`<button class="wd bk" style="left:${w.a*Z}px;width:${(w.b-w.a)*Z}px" tabindex="-1">${esc(w.x)}</button>`).join('')
+let p='';for(let x=0;x<D*Z;x+=6){const t=x/Z,w=all.find(w=>t>=w.a&&t<w.b),v=w?Math.sin(Math.PI*cl((t-w.a)/(w.b-w.a)))**.5:.08,y=2+31*v*(.55+.45*Math.abs(Math.sin(x*1.7)*Math.cos(x*.31)));p+=`M${x} ${35-y}V${35+y}`}
+$('trk').innerHTML=h+`<svg id="wv" width="${D*Z}" height="70" aria-hidden="true"><path d="${p}" stroke="var(--wave)" stroke-width="3" stroke-linecap="round"/></svg>`}
+function pick(n,go=1){sel=(n+all.length)%all.length;const w=all[sel];if(go)T=w.a;$('sw').textContent=w.x;$('st').textContent=`${f(w.a)} – ${f(w.b)} · ${Math.round((w.b-w.a)*1e3)} мс`;document.querySelectorAll('.wd[data-n]').forEach(e=>e.ariaPressed=e.dataset.n==sel);document.querySelectorAll('.row').forEach(e=>e.ariaPressed=e.dataset.i==w.i)}
+function icon(){$('pp').innerHTML=`<svg width="22" height="22" viewBox="0 0 22 22" fill="currentColor"><path d="${play?'M5 3h4v16H5zM13 3h4v16h-4z':'M6 2.5 19 11 6 19.5z'}"/></svg>`}
+function paint(){const m=$('mv').value,t=T+(m=='spicy'?0:.06);let c=L.findLastIndex(l=>l.a-.3<=T);c=Math.max(0,c)
+if(c!=cur){cur=c;P.forEach((e,i)=>e.classList.toggle('on',i==c))}
+$('ly').style.transform=`translateY(${$('ly').parentElement.clientHeight/2-P[c].offsetTop-P[c].offsetHeight/2}px)`
+const s=[...P[c].querySelectorAll('span')],W=L[c].w,q=P[c].firstChild,k=W.findLastIndex(w=>w.a<=t);$('ly').style.setProperty('--soft',m=='type'?'0%':'12%')
+s.forEach((e,i)=>{const w=W[i],g=t-w.a,p=cl(g/(w.b-w.a));let z=1,y=0,r=0,v=p
+if(m=='spicy'){z=.95+.1*Math.sin(Math.PI*Math.min(1,p*.75));if(p>=1)z=1;y=-.03*Math.sin(Math.PI*p)}
+if(m=='pop'){z=.78+.22*bk(g/.16);v=eo(g/.1)}if(m=='rise'){y=(1-bk(g/.32))*.3;r=(1-eo(g/.32))*3.4;v=eo(g/.2)}
+if(m=='type')v=g<0?0:Math.ceil(cl((g+1e-6)/Math.min(w.b-w.a,.09*w.x.length))*w.x.length)/w.x.length;if(m=='box')v=1
+e.style.setProperty('--p',v<=0?'-12%':v*100+'%');e.style.transform=`translateY(${y}em) rotate(${r}deg) scale(${z})`;e.classList.toggle('lit',m=='box'&&i==k)})
+P.forEach((e,i)=>{if(i!=c||m!='box')e.firstChild.hidden=true;if(i!=c)e.querySelectorAll('.lit').forEach(x=>x.classList.remove('lit'))})
+if(m=='box'&&k>=0){const a=s[k],b=s[k-1],same=b&&b.offsetTop==a.offsetTop,n=same?eo((t-W[k].a)/.14):1,u=same?b:a,mix=(x,y)=>x+(y-x)*n;q.hidden=false;q.style.cssText=`width:${mix(u.offsetWidth,a.offsetWidth)+16}px;height:${a.offsetHeight}px;transform:translate(${mix(u.offsetLeft,a.offsetLeft)-8}px,${a.offsetTop}px)`}
+$('trk').style.transform=`translateX(${$('vw').clientWidth*.3-T*Z}px)`;$('sk').value=T;$('sq').style.setProperty('--f',T/D*100+'%');$('ck').textContent=f(T).slice(0,4)+' / '+f(D).slice(0,4)}
+function tick(n){const d=Math.min(.1,(n-last)/1e3);last=n;if(play){T+=d;if(stop&&T>=stop){play=false;stop=0;icon()}if(T>D)T=0}paint();requestAnimationFrame(tick)}
+$('rows').onclick=e=>{const r=e.target.closest('.row');if(r)pick(all.findIndex(w=>w.i==r.dataset.i))}
+$('ly').onclick=e=>{const r=e.target.closest('.pl');if(r)pick(all.findIndex(w=>w.i==r.dataset.i))}
+$('trk').onclick=e=>{const r=e.target.closest('[data-n]');if(r)pick(+r.dataset.n)}
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(b)for(const x of $('tabs').children)x.ariaSelected=x==b}
+$('find').oninput=rows;$('sk').oninput=e=>{T=+e.target.value;stop=0};$('pp').onclick=()=>{play=!play;stop=0;icon()}
+$('pv').onclick=()=>pick(sel-1);$('nx').onclick=()=>pick(sel+1);$('hr').onclick=()=>{pick(sel);stop=all[sel].b;play=true;icon()}
+const zoom=k=>{Z=Math.min(420,Math.max(70,Z*k));track()};$('zi').onclick=()=>zoom(1.3);$('zo').onclick=()=>zoom(1/1.3)
+rows();track();pick(sel,0);icon();requestAnimationFrame(tick)
+}</script></body></html>

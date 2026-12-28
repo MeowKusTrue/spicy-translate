@@ -10,6 +10,7 @@
 import { karaokeMotion, liveLines, plainW, type Line, type TimedWord } from './core/index.ts';
 import { motionCurve as curve, karaokeFill, karaokeLetterMotion, springSyllableOrigin, springEmphasisEnd, springLetterFill, KaraokeSpring as Spring } from './core/karaokeMotion.ts';
 import { backingPreview, previewWords, previewEnvelope } from './core/previewTiming.ts';
+import { plaqueAt, wordPose } from './core/wordMoves.ts';
 import { currentPreviewLine, previewGaps } from './core/live.ts';
 import { S, displayLine, layerText, mainLayerFor } from './state.ts';
 import { audio, seekTo, subscribeSeek } from './audio.ts';
@@ -34,7 +35,7 @@ const dotSprings = (): Springs => ({ s: new Spring(0.75, 0.7, 0.6), y: new Sprin
 const wordSprings = (): Springs => ({ s: new Spring(.95, .88, .64), y: new Spring(.01, 1.45, .4), g: new Spring(0, 1.18, .56) });
 interface Part { el: HTMLElement; a: number; b: number; sp?: Springs; c: Record<string, number> }
 interface Word extends Part { letters?: Part[]; dot?: boolean; real?: boolean; animated?: boolean; emphasisEnd?: number }
-interface PLine { ref?: Line; el: HTMLElement; a: number; b: number; words: Word[]; i: number; dots?: boolean; gapBefore?: number; st?: string; backing?: { el: HTMLElement; a: number; b: number } }
+interface PLine { ref?: Line; el: HTMLElement; a: number; b: number; words: Word[]; i: number; dots?: boolean; gapBefore?: number; st?: string; backing?: { el: HTMLElement; a: number; b: number }; plaque?: HTMLElement }
 
 /** words of the main line + the small line under it (translation in bilingual mode, background vocals otherwise) */
 function lineWords(i: number) {
@@ -113,7 +114,7 @@ export function buildPreview(keepPos?: boolean) {
   const box = inner(); if (!box) return;
   watchPlayback();
   visibility?.disconnect(); layout?.disconnect(); visible.clear(); entering.clear();
-  box.innerHTML = ''; LINES = [];
+  box.innerHTML = ''; LINES = []; box.dataset.move = S.fx && !reducedMotion.matches ? S.move : 'spicy';
   if (!S.lines.length) { box.innerHTML = '<div class="empty">Тут появится живое превью лирики</div>'; return; }
   const R = ranges();
   const gaps = new Map(previewGaps(R, GAP_DOTS).map(gap => [gap.before, gap]));
@@ -222,6 +223,13 @@ function paintWord(w: Word, T: number, dt: number, fx: boolean) {
     put(w, '--gb', 4 + 6 * v.g, 0.5, px); put(w, '--go', v.g * 0.9, 0.01, num);
     return;
   }
+  if (fx && S.move !== 'spicy' && w.animated) {
+    const v = wordPose(S.move, T, w.a, w.b, w.letters?.length || w.el.textContent!.length), n = w.letters?.length || 1;
+    put(w, 'transform', v.y, 1e-4, y => `translate3d(0,${y.toFixed(4)}em,0) rotate(${v.r.toFixed(4)}rad)`); put(w, 'scale', v.s, 1e-3, num); put(w, '--go', 0, 0.01, num);
+    if (w.letters) w.letters.forEach((l, k) => { put(l, '--gp', karaokeFill(v.p * n - k), 0.05, pct); put(l, '--go', 0, 0.01, num); });
+    else put(w, '--gp', S.move === 'type' ? v.p * 100 : karaokeFill(v.p), 0.05, pct);
+    return;
+  }
   const target = fx && w.animated ? karaokeMotion(p) : { s: 1, y: 0, g: 0 };
   const v = fx && w.animated ? springs(w, wordSprings, target.s, target.y, target.g, undefined, dt) : target;
   if (!fx) w.sp = undefined;
@@ -240,6 +248,18 @@ function paintWord(w: Word, T: number, dt: number, fx: boolean) {
     put(l, '--gp', gp, 0.05, pct); put(l, 'transform', lv.y * 2, 1e-4, lift); put(l, 'scale', lv.s, 1e-3, num);
     put(l, '--gb', 4 + 12 * lv.g, 0.5, px); put(l, '--go', Math.min(lv.g * 1.85, 1), 0.01, num);
   });
+}
+
+/** the plaque slides to the word being sung; onto another row it jumps */
+function paintPlaque(L: PLine, T: number, on: boolean) {
+  const words = on ? L.words.filter(w => w.animated && !w.el.closest('.bg')) : [], { to, k } = plaqueAt(words, T);
+  L.words.forEach(w => { const lit = w === words[to]; if (w.el.classList.contains('onbox') !== lit) w.el.classList.toggle('onbox', lit); });
+  if (to < 0) { if (L.plaque) L.plaque.hidden = true; return; }
+  if (!L.plaque?.isConnected) { L.plaque = span('plaque'); L.plaque.ariaHidden = 'true'; L.el.prepend(L.plaque); }
+  const box = (w: Word) => ({ x: w.el.offsetLeft, y: w.el.offsetTop, w: w.el.offsetWidth, h: w.el.offsetHeight });
+  const b = box(words[to]), prev = to ? box(words[to - 1]) : b, q = prev.y === b.y && !reducedMotion.matches ? k : 1, s = L.plaque.style;
+  L.plaque.hidden = false;
+  s.width = px(prev.w + (b.w - prev.w) * q); s.height = px(b.h); s.transform = `translate3d(${px(prev.x + (b.x - prev.x) * q)},${px(b.y)},0)`;
 }
 
 let lastT = performance.now(), lastMediaT = NaN, lastBlur = '', scrCur = -2, wheelOn = false;
@@ -297,6 +317,7 @@ export function previewFrame(t: number) {
   for (const L of LINES) if (reset || visible.has(L.el) || (T >= L.a && T < L.b)) {
     const rowDt = entering.has(L.el) ? 0 : dt;
     for (const w of L.words) paintWord(w, T, rowDt, S.fx && !reducedMotion.matches);
+    if (S.move === 'box' && !L.dots || L.plaque) paintPlaque(L, T, S.move === 'box' && S.fx && T >= L.a && T < L.b);
     entering.delete(L.el);
   }
 }

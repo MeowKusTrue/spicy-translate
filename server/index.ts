@@ -18,6 +18,7 @@ import { alignmentPassProgress, alignmentRunIdentity, emptyAlignmentPass } from 
 import * as C from '../src/core/index.ts';
 import type { Layer, Mode, Project } from '../src/core/index.ts';
 import { exportFilename } from '../src/core/exportFilename.ts';
+import { applyTranslations } from '../src/core/llm.ts';
 
 // desktop app (single exe): the bundle runs as CommonJS, paths come from SPICY_ROOT / SPICY_HTML / SPICY_DIR
 const root = process.env.SPICY_ROOT || path.resolve(path.dirname(typeof __filename === 'string' ? __filename : fileURLToPath(import.meta.url)), '..');
@@ -158,7 +159,7 @@ async function setupAlign(want?: Backend) {
   step('готово', 100); SETUP.done = true;
 }
 /** bump when the editor needs new server endpoints (3: auto-timing install / GPU / open folder) */
-const API = 28; // 27: full recognition passes and consensus word timing · 26: optional bounded multi-pass alignment and pass progress · 25: generated-only vocal downloads after explicit separation · 24: Kim Vocal 2 separator · 23: review-only acoustic recovery candidates · 22: explicit empty-track transcription from cached vocal · 21: independent separation/words and durable keyed audio · 20: ASR location of known lyric lines · 15: original project/export mode · 14: moved data paths and GPU memory · 13: selectable ASR / aligner and backing candidates · 4: /api/yield, --auto-exit, /api/bye · 5: /api/genius · 6: /api/genius/writers · 7: + album · 8: auto-timing transcribe / cancel / stage progress · 9: shared Python, no worktree prototypes · 10: install pins torch, Python found without LOCALAPPDATA · 11: installs noted for each other (python-path.txt) · 12: /api/spell
+const API = 29; // 29: GigaAM aligner · 27: full recognition passes and consensus word timing · 26: optional bounded multi-pass alignment and pass progress · 25: generated-only vocal downloads after explicit separation · 24: Kim Vocal 2 separator · 23: review-only acoustic recovery candidates · 22: explicit empty-track transcription from cached vocal · 21: independent separation/words and durable keyed audio · 20: ASR location of known lyric lines · 15: original project/export mode · 14: moved data paths and GPU memory · 13: selectable ASR / aligner and backing candidates · 4: /api/yield, --auto-exit, /api/bye · 5: /api/genius · 6: /api/genius/writers · 7: + album · 8: auto-timing transcribe / cancel / stage progress · 9: shared Python, no worktree prototypes · 10: install pins torch, Python found without LOCALAPPDATA · 11: installs noted for each other (python-path.txt) · 12: /api/spell
 /* ---------- Genius (lyrics makers take the text from there). No CORS for pages, so the server fetches them. ---------- */
 const GH = { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36', 'accept-language': 'en-US,en;q=0.9' };
 type GeniusHit = { id: number; title: string; artist: string; url: string; art: string };
@@ -527,11 +528,10 @@ const tools: Record<string, Tool> = {
     async run() { return summary(await need()); }
   },
   set_translations: {
-    description: 'Записать перевод строк. Передай всю песню за раз для связного перевода. Старые пословные тайминги перевода у изменённых строк сбрасываются.',
-    schema: { type: 'object', properties: { lines: { type: 'array', items: { type: 'object', properties: { i: { type: 'number' }, tr: { type: 'string' } }, required: ['i', 'tr'] } }, lang: { type: 'string' } }, required: ['lines'] },
-    async run({ lines, lang }: { lines: { i: number; tr: string }[]; lang?: string }) {
-      const p = await need(); let n = 0;
-      for (const x of lines) { const l = p.lines[x.i]; if (!l) continue; const t = String(x.tr).trim(); if (t !== (l.tr || '')) { l.tr = t; if (l.sync) delete l.sync.tr; } n++; }
+    description: 'Записать перевод строк. Передай всю песню за раз для связного перевода: смысл, сленг и рифма важнее дословности, число слов близко к оригиналу, одинаковые строки — одинаково. bg — перевод бэка для строк, где он есть. Старые пословные тайминги перевода у изменённых строк сбрасываются.',
+    schema: { type: 'object', properties: { lines: { type: 'array', items: { type: 'object', properties: { i: { type: 'number' }, tr: { type: 'string' }, bg: { type: 'string', description: 'перевод бэк-вокала строки' } }, required: ['i'] } }, lang: { type: 'string' } }, required: ['lines'] },
+    async run({ lines, lang }: { lines: { i: number; tr?: string; bg?: string }[]; lang?: string }) {
+      const p = await need(), n = applyTranslations(p.lines, lines);
       if (lang) p.meta.lang = lang;
       await putProject(p, 'mcp'); return { ok: true, applied: n, total: p.lines.length };
     }
@@ -597,7 +597,7 @@ if (!process.argv.includes('--http')) {
     const { id, method, params } = msg;
     if (id === undefined) return; // notification
     try {
-      if (method === 'initialize') return send({ id, result: { protocolVersion: params?.protocolVersion || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'spicy-translate', version: '1.9.12' } } });
+      if (method === 'initialize') return send({ id, result: { protocolVersion: params?.protocolVersion || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'spicy-translate', version: '1.10.0' } } });
       if (method === 'ping') return send({ id, result: {} });
       if (method === 'tools/list') return send({ id, result: { tools: Object.entries(tools).map(([name, t]) => ({ name, description: t.description, inputSchema: t.schema })) } });
       if (method === 'tools/call') {

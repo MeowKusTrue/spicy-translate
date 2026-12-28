@@ -9,6 +9,8 @@ import { S, emit, ls, toast, type Page } from './state.ts';
 import { setVolume } from './audio.ts';
 import { buildPreview } from './preview.ts';
 import { idbGet, loadProject, saveProject, snapshot, trackKey } from './persist.ts';
+import { readWordMove } from './core/wordMoves.ts';
+import { readProvider } from './core/llm.ts';
 import { LIVE, liveInit } from './live.ts';
 import { loadAudioFile } from './load.ts';
 import { installHotkeys, setPage } from './hotkeys.ts';
@@ -22,7 +24,7 @@ import { session } from './projectSession.ts';
 
 // prefs
 S.snap = ls.get('snap', '1') !== '0';
-S.fx = ls.get('fx', '1') !== '0';
+S.fx = ls.get('fx', '1') !== '0'; S.move = readWordMove(ls.get('wordMove'));
 S.onsetSnap = ls.get('onsetSnap', '1') !== '0';
 S.coverBg = ls.get('coverBg', '1') !== '0';
 S.blur = ls.get('blur', '1') !== '0';
@@ -33,7 +35,7 @@ S.autoFit = ls.get('autoFit', '0') === '1';
 try { S.fitPad = { a: 0, b: 0, ...JSON.parse(ls.get('fitPad', '{}') || '{}') }; } catch {}
 S.lat = +(ls.get('lat', '100') || 0) || 0;
 S.voff = +(ls.get('voff', '0') || 0) || 0;
-try { const c = JSON.parse(ls.get('llm', 'null')!); if (c) S.llm = { prov: c.prov, model: c.model, key: c.key || '', url: c.url || '', style: c.style || '' }; } catch {}
+try { const c = JSON.parse(ls.get('llm', 'null')!); if (c) S.llm = { prov: readProvider(c.prov), model: c.model || '', key: c.key || '', url: c.url || '', style: c.style || '' }; } catch {}
 
 initWorkspaceLayout();
 // render synchronously: preview/wave code paints into elements React creates
