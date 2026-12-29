@@ -33,16 +33,56 @@ test('recovered lyrics require review, retain translation, support playback and 
  expect((await current()).lines[0].sync.orig).toBeUndefined();
 });
 
-test('words without saved vocals never secretly start separation or add lyrics',async({page,request})=>{
- await request.put('/api/project?by=page',{data:project});let jobs=0;
- await page.addInitScript(()=>localStorage.setItem('helpSeen','1'));
- await page.route(/\/api\/align(?:\?.*)?$/,route=>{if(route.request().method()==='POST')jobs++;return route.fulfill({json:{available:true,running:false,audioKey:key,vocals:false}});});
+test('words without saved vocals separate the voice first, show it, and never move the panes',async({page,request})=>{
+ await request.put('/api/project?by=page',{data:project});const jobs:string[]=[];let hold=true;
+ await page.addInitScript(()=>{localStorage.setItem('helpSeen','1');localStorage.setItem('workspaceLayout','studio');localStorage.setItem('sylMem','0');localStorage.setItem('alignConfig',JSON.stringify({version:1,backend:'auto',options:{sep:'roformer',asr:'turbo',aligner:'w2v',locateLines:false,passes:1,detectBack:false}}));});
+ await page.route(/\/api\/align(?:\?.*)?$/,route=>{
+  if(route.request().method()==='POST'){jobs.push(new URL(route.request().url()).searchParams.get('operation')!);return route.fulfill({json:{ok:true,runId:'run-'+jobs.length}});}
+  const step=jobs.at(-1);
+  return route.fulfill({json:{available:true,running:!!step&&hold,runId:step?'run-'+jobs.length:'',audioKey:key,vocals:jobs.length>0,stage:step==='separate'?'demucs':'align',done:1,total:4,device:'cuda',plan:step==='separate'?['demucs']:[],
+   result:step==='words'&&!hold?{...project,lines:[{...project.lines[0],sync:{orig:[{a:.1,b:.4,g:1},{a:.5,b:.9,g:1}]}}]}:null}});
+ });
  await page.route('**/api/align/audio?*',route=>route.fulfill({json:{ok:true,audioKey:key,vocals:false}}));
- await page.route('**/api/align/vocals*',route=>route.fulfill({status:404}));
+ await page.route('**/api/align/vocals*',route=>jobs.length?route.fulfill({contentType:'audio/wav',body:original}):route.fulfill({status:404}));
  await page.goto('/');await page.locator('#fileAudio').setInputFiles({name:'source.wav',mimeType:'audio/wav',buffer:original});
- await page.locator('#nav-sync').click();await page.locator('#btnEditorCommands').click();await page.locator('#btnAutoAlign').click();
- await expect(page.locator('#dockMsg')).toContainText('Сначала нажми «Выделить голос»');
- expect(jobs).toBe(0);expect((await(await request.get('/api/project')).json()).project.lines).toEqual(project.lines);
+ await page.locator('#nav-sync').click();await expect(page.locator('#rail-align')).toBeEnabled();
+ const panes=()=>page.evaluate(()=>['main > .col','.stage','#dock','#quickRail'].map(q=>{const r=document.querySelector(q)!.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(Math.round);}));
+ await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect?.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{}))));
+ const before=await panes();
+ await page.locator('#rail-align').click();
+ const card=page.locator('#alignCard');
+ await expect(card.locator('.stg .on')).toContainText(/выделяю голос/i);await expect(card.locator('.stg li')).toContainText([/подключаю/i,/выделяю голос/i,/подгоняю слова/i,/сохраняю/i]);
+ expect(await panes()).toEqual(before);
+ await card.getByRole('button',{name:'Свернуть ход обработки'}).click();await expect(card.locator('.stg')).toHaveCount(0);await expect(card.getByRole('progressbar')).toBeVisible();
+ await card.getByRole('button',{name:'Показать этапы'}).click();
+ hold=false;await expect(card).toHaveCount(0);expect(jobs).toEqual(['separate','words']);expect(await panes()).toEqual(before);
+ await expect(page.locator('#appToast')).toContainText('Расставлены слова');
+ await expect.poll(async()=>(await(await request.get('/api/project')).json()).project.lines[0].sync?.orig?.[0].a).toBe(.1);
+});
+
+test('the lyrics model times words on the whole song without separating the voice',async({page,request})=>{
+ await request.put('/api/project?by=page',{data:project});const jobs:URLSearchParams[]=[];
+ await page.addInitScript(()=>{localStorage.setItem('helpSeen','1');localStorage.setItem('workspaceLayout','studio');localStorage.setItem('sylMem','0');localStorage.setItem('alignConfig',JSON.stringify({version:1,backend:'auto',options:{sep:'roformer',asr:'turbo',aligner:'song',locateLines:false,passes:1,detectBack:false}}));});
+ await page.route(/\/api\/align(?:\?.*)?$/,route=>{
+  if(route.request().method()==='POST'){jobs.push(new URL(route.request().url()).searchParams);return route.fulfill({json:{ok:true,runId:'mix'}});}
+  return route.fulfill({json:{available:true,running:false,runId:jobs.length?'mix':'',audioKey:key,vocals:false,result:jobs.length?{...project,lines:[{...project.lines[0],sync:{orig:[{a:.1,b:.4,g:1},{a:.5,b:.9,g:1}]}}]}:null}});
+ });
+ await page.route('**/api/align/audio?*',route=>route.fulfill({json:{ok:true,audioKey:key,vocals:false}}));
+ await page.goto('/');await page.locator('#fileAudio').setInputFiles({name:'source.wav',mimeType:'audio/wav',buffer:original});
+ await page.locator('#nav-sync').click();await page.locator('#rail-align').click();
+ await expect(page.locator('#appToast')).toContainText('Расставлены слова');
+ expect(jobs.map(q=>[q.get('operation'),q.get('voice')])).toEqual([['words','mix']]);
+});
+
+test('a failed run says why while the tools panel is closed',async({page,request})=>{
+ await request.put('/api/project?by=page',{data:project});
+ await page.addInitScript(()=>{localStorage.setItem('helpSeen','1');localStorage.setItem('workspaceLayout','studio');});
+ await page.route(/\/api\/align(?:\?.*)?$/,route=>route.fulfill({json:{available:true,running:false,audioKey:key,vocals:false}}));
+ await page.route('**/api/align/audio?*',route=>route.fulfill({status:500,json:{error:'диск заполнен'}}));
+ await page.goto('/');await page.locator('#fileAudio').setInputFiles({name:'source.wav',mimeType:'audio/wav',buffer:original});
+ await page.locator('#nav-sync').click();await page.locator('#rail-align').click();
+ const toast=page.locator('#appToast');await expect(toast).toContainText('диск заполнен');await expect(toast).toBeInViewport({ratio:1});
+ await toast.click();await expect(toast).toHaveCount(0);
 });
 
 test('separation without lyrics saves a vocal but never applies returned text',async({page,request})=>{

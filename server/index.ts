@@ -159,7 +159,7 @@ async function setupAlign(want?: Backend) {
   step('готово', 100); SETUP.done = true;
 }
 /** bump when the editor needs new server endpoints (3: auto-timing install / GPU / open folder) */
-const API = 30; // 30: song-lyrics aligner · 29: GigaAM aligner · 27: full recognition passes and consensus word timing · 26: optional bounded multi-pass alignment and pass progress · 25: generated-only vocal downloads after explicit separation · 24: Kim Vocal 2 separator · 23: review-only acoustic recovery candidates · 22: explicit empty-track transcription from cached vocal · 21: independent separation/words and durable keyed audio · 20: ASR location of known lyric lines · 15: original project/export mode · 14: moved data paths and GPU memory · 13: selectable ASR / aligner and backing candidates · 4: /api/yield, --auto-exit, /api/bye · 5: /api/genius · 6: /api/genius/writers · 7: + album · 8: auto-timing transcribe / cancel / stage progress · 9: shared Python, no worktree prototypes · 10: install pins torch, Python found without LOCALAPPDATA · 11: installs noted for each other (python-path.txt) · 12: /api/spell
+const API = 31; // 31: words on the full mix (voice=mix, lyrics aligner) · 30: song-lyrics aligner · 29: GigaAM aligner · 27: full recognition passes and consensus word timing · 26: optional bounded multi-pass alignment and pass progress · 25: generated-only vocal downloads after explicit separation · 24: Kim Vocal 2 separator · 23: review-only acoustic recovery candidates · 22: explicit empty-track transcription from cached vocal · 21: independent separation/words and durable keyed audio · 20: ASR location of known lyric lines · 15: original project/export mode · 14: moved data paths and GPU memory · 13: selectable ASR / aligner and backing candidates · 4: /api/yield, --auto-exit, /api/bye · 5: /api/genius · 6: /api/genius/writers · 7: + album · 8: auto-timing transcribe / cancel / stage progress · 9: shared Python, no worktree prototypes · 10: install pins torch, Python found without LOCALAPPDATA · 11: installs noted for each other (python-path.txt) · 12: /api/spell
 /* ---------- Genius (lyrics makers take the text from there). No CORS for pages, so the server fetches them. ---------- */
 const GH = { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36', 'accept-language': 'en-US,en;q=0.9' };
 type GeniusHit = { id: number; title: string; artist: string; url: string; art: string };
@@ -300,7 +300,8 @@ async function alignRoute(req: http.IncomingMessage, res: http.ServerResponse, u
     if (!env) return json(res, { error: 'авто-тайминг не установлен — нажми «Установить авто-тайминг» (или поставь по experiments/auto-align/README.md, SPICY_ALIGN_DIR / SPICY_ALIGN_PY)' }, 501);
     if (!AL.audio || !fs.existsSync(AL.audio)) return json(res, { error: 'сначала загрузи аудио' }, 400);
     const sep = separator(u), vocal = cachedVocal(AL.audioKey, sep, operation === 'separate');
-    if ((operation === 'words' || operation === 'transcribe') && !vocal.file) return json(res, { error: 'сначала выдели или импортируй вокал' }, 409);
+    const onMix = operation === 'words' && !vocal.file && u.searchParams.get('voice') === 'mix' && u.searchParams.get('aligner') === 'song';
+    if ((operation === 'words' && !onMix || operation === 'transcribe') && !vocal.file) return json(res, { error: 'сначала выдели или импортируй вокал' }, 409);
     if (operation === 'transcribe' && u.searchParams.get('detectBack') === '1') return json(res, { error: 'transcribe распознаёт только основной текст, без новых бэков' }, 400);
     if (operation === 'words' && (u.searchParams.get('detectBack') === '1' || u.searchParams.get('transcribe') === '1')) return json(res, { error: 'words обрабатывает только существующий текст, без новых слов и бэков' }, 400);
     if (operation === 'backing' && u.searchParams.get('transcribe') === '1') return json(res, { error: 'backing возвращает только кандидаты бэков, без изменения основного текста' }, 400);
@@ -321,6 +322,7 @@ async function alignRoute(req: http.IncomingMessage, res: http.ServerResponse, u
     try { fs.unlinkSync(out); } catch {}
     Object.assign(AL, { running: true, runId: randomUUID(), operation, sep, stage: 'start', done: 0, total: 0, error: '', out: '', vocals: vocal.file, device: '', log: [], plan: [], sub: '', subDone: 0, subTotal: 0, bytes: false, t0: Date.now(), cancel: false, ...emptyAlignmentPass() });
     const opt = C.alignArgs(u.searchParams);
+    if (onMix) opt.push('--no-separation');
     if (operation === 'separate') opt.push('--separate-only');
     if (operation === 'transcribe' && !opt.includes('--transcribe')) opt.push('--transcribe');
     if (operation === 'backing') {
@@ -597,7 +599,7 @@ if (!process.argv.includes('--http')) {
     const { id, method, params } = msg;
     if (id === undefined) return; // notification
     try {
-      if (method === 'initialize') return send({ id, result: { protocolVersion: params?.protocolVersion || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'spicy-translate', version: '1.13.0' } } });
+      if (method === 'initialize') return send({ id, result: { protocolVersion: params?.protocolVersion || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'spicy-translate', version: '1.13.1' } } });
       if (method === 'ping') return send({ id, result: {} });
       if (method === 'tools/list') return send({ id, result: { tools: Object.entries(tools).map(([name, t]) => ({ name, description: t.description, inputSchema: t.schema })) } });
       if (method === 'tools/call') {

@@ -15,7 +15,7 @@ React 19 + Vite (один `dist/index.html`), TypeScript, Node ≥22.18 серв
 - `src/state.ts` — мутируемый `S` + `emit()`/`useS()`; горячие пути рисуют напрямую
 - `src/sync.ts` — F/G/H, undo (`snap()`); `src/waveform/` — волна и правка мышью
 - `src/ui/` — React-карточки и модалки; `src/styles.css` — база, `src/material.css` — вид Studio (см. DESIGN.md)
-- `server/index.ts` — проект, Genius, авто-тайминг; версия API: `API` в server, `SERVER_API` в live.ts, `API` в scripts/launch.mjs — менять вместе
+- `server/index.ts` — проект, Genius, авто-тайминг; версия API: `API` в server, `SERVER_API` в live.ts, `API` в scripts/launch.mjs и desktop/src-tauri/src/main.rs — менять вместе
 
 ## Правила
 - Слова: пробел делит, NBSP склеивает, `|` — слоги. Новые функции текста — в core + тест.

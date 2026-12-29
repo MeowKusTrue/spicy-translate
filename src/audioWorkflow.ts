@@ -78,7 +78,11 @@ export async function runAudioWorkflow(operation: AudioOperation, options: Align
     stage('upload');
     const uploaded = await uploadOriginal(source.original, options.sep);
     if (!active()) return;
-    if (operation === 'words' && !uploaded.vocals) throw new Error('Сначала нажми «Выделить голос» или загрузи вокал из RX. Расстановка слов сама не запускает разделение.');
+    // The lyrics-trained aligner is as accurate on the full mix (84 % within 100 ms both ways, 1079 words); the others are not.
+    // Searching for the lines still needs the voice: 77 of 183 lines found against 64 on the mix.
+    const onMix = operation === 'words' && !uploaded.vocals && options.aligner === 'song' && !locate && !backingOnly;
+    const separateFirst = !uploaded.vocals && !onMix && (operation === 'words' || operation === 'transcribe');
+    if (operation === 'words' && separateFirst) plan = ['upload', 'demucs', ...plan.slice(1)];
     if (operation === 'transcribe' && uploaded.vocals) plan = ['upload', 'transcribe', 'align', 'cache'];
     if (operation === 'words') await snapshot('перед расстановкой слов');
     if (!active() || operation === 'words' && S.lines !== sourceLines) return;
@@ -90,7 +94,7 @@ export async function runAudioWorkflow(operation: AudioOperation, options: Align
       if (operation === 'transcribe' && (S.lines.length || projectJSON() !== sourceProject)) throw new Error('Проект изменился; получение текста остановлено.');
       const phase = step === 'separate' ? 'demucs' : step === 'transcribe' ? 'transcribe' : step === 'backing' ? 'backing' : locate ? 'locate' : 'align';
       stage(phase);
-      const query = new URLSearchParams({ operation: step, audioKey: uploaded.key, sep: options.sep, asr: options.asr, aligner: options.aligner, passes: String(options.passes), layers: backingOnly ? 'bgo' : 'both', locateLines: step === 'words' && locate ? '1' : '0', detectBack: step === 'backing' ? '1' : '0', lang: S.meta.lang });
+      const query = new URLSearchParams({ operation: step, audioKey: uploaded.key, sep: options.sep, asr: options.asr, aligner: options.aligner, passes: String(options.passes), layers: backingOnly ? 'bgo' : 'both', locateLines: step === 'words' && locate ? '1' : '0', detectBack: step === 'backing' ? '1' : '0', lang: S.meta.lang, ...(onMix ? { voice: 'mix' } : {}) });
       const started = await api('/api/align?' + query, { method: 'POST', body });
       try {
         for (;;) {
@@ -102,9 +106,10 @@ export async function runAudioWorkflow(operation: AudioOperation, options: Align
           if (started.runId && result.runId !== started.runId) throw new Error('Другой запуск заменил результат на сервере. Чужие данные не применены.');
           if (result.audioKey && result.audioKey !== uploaded.key) throw new Error('Сервер переключился на другое аудио; результат не применён.');
           if (result.running) {
-            if (Array.isArray(result.plan) && (operation === 'words' || operation === 'backing')) {
+            if (Array.isArray(result.plan) && step === operation && (operation === 'words' || operation === 'backing')) {
               const steps: string[] = result.plan.filter((s: unknown): s is string => typeof s === 'string' && s !== 'upload' && s !== 'cache');
-              plan = ['upload', ...new Set(steps), 'cache'];
+              // The plan is empty until align.py reports it.
+              if (steps.length) plan = ['upload', ...new Set([...(separateFirst ? ['demucs'] : []), ...steps]), 'cache'];
             }
             S.align = advanceAudioProgress(S.align, { ...readAudioProgress(result), phase, device: typeof result.device === 'string' ? result.device : '', plan, sub: typeof result.sub === 'string' ? result.sub : undefined, elapsed: Date.now() - begun }); emit(); continue;
           }
@@ -118,12 +123,13 @@ export async function runAudioWorkflow(operation: AudioOperation, options: Align
         }
       }
     }
-    if (operation === 'transcribe' && !uploaded.vocals) {
+    if (separateFirst) {
       const separated = await execute('separate');
       if (!separated || !active()) return;
-      if (!separated.vocals) throw new Error('Выделение закончилось без вокала. Распознавание не запущено.');
+      if (!separated.vocals) throw new Error('Выделение закончилось без вокала. Следующий этап не запущен.');
       if (separated.vocalSource === 'htdemucs' && options.sep !== 'htdemucs') toast(`${options.sep === 'kim-vocal-2' ? 'Kim Vocal 2' : 'RoFormer'} не применён: используется вокал HTDemucs.`, 'err');
     }
+    if (operation === 'words' && S.lines !== sourceLines) throw new Error('Текст проекта изменился, пока выделялся голос. Голос сохранён, запусти ещё раз.');
     const result = await execute(operation);
     if (!result || !active()) return;
     let draft: Line[] | null = null, wordSummary = '', wordCount = 0;

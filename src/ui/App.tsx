@@ -149,12 +149,14 @@ export function App() {
     </>}
     <AlignmentReview />
     <main className={'page-' + S.page + (studio && S.page === 'sync' ? ' graphite-workspace' : '') + (S.page === 'sync' && !linesShown() ? ' studio-hide-lines' : '')}>
-      <div className="col" key={S.page}>{S.align && S.page !== 'sync' && S.page !== 'track' && <AudioProgress location="audio" />}<Page /></div>
+      <div className="col" key={S.page}><Page /></div>
       <div className="col"><Stage /></div>
       {S.page === 'sync' && linesShown() && <SidebarResize key={layoutReset} />}
     </main>
     <SyncDock />
     <QuickRail />
+    {S.align && S.page !== 'track' && <AudioProgress location={S.page === 'sync' ? 'timeline' : 'audio'} floating />}
+    <Toast />
     <RailSettings />
     <HelpModal />
     <MetaModal />
@@ -166,6 +168,13 @@ export function App() {
     <LineStructure />
     <Drop />
   </>;
+}
+
+/** The dock prints messages inside the tools panel; everywhere that is closed they would be lost. */
+function Toast() {
+  const { msg, cls } = S.toast;
+  const inDock = S.page === 'sync' && (workspaceLayout() === 'studio' ? commandsShown() : ls.get('simpleEditor', '0') !== '1');
+  return !msg || inDock ? null : <button type="button" id="appToast" className={'app-toast ' + cls} role={cls === 'err' ? 'alert' : 'status'} title="Скрыть" onClick={() => { S.toast = { msg: '', cls: '' }; emit(); }}>{msg}</button>;
 }
 
 /** the desktop app has no system frame: minimize / maximize / close live in our title bar */

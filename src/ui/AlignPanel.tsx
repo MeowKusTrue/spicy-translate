@@ -31,7 +31,7 @@ const GROUPS: { key: Key; id: string; title: string; text: string; models: Model
     { value: 'large-v3', name: 'Whisper large-v3', short: 'Whisper large-v3', facts: 'нужно больше видеопамяти', text: 'Попробуй, если Turbo пропускает слова. Не хватает памяти — верни Turbo.' },
   ] },
   { key: 'aligner', id: 'alignModel', title: 'Тайминг', text: 'Ставит известные слова на своё время', models: [
-    { value: 'song', name: 'w2v-BERT Lyrics', short: 'w2v-BERT Lyrics', facts: '2,3 ГБ · 83 % слов точнее 100 мс', text: 'Обучена на песнях, в наших замерах лучшая. Без видеокарты медленная.' },
+    { value: 'song', name: 'w2v-BERT Lyrics', short: 'w2v-BERT Lyrics', facts: '2,3 ГБ · 83 % слов точнее 100 мс', text: 'Обучена на песнях, в наших замерах лучшая. Голос нужен только для поиска строк. Без видеокарты медленная.' },
     { value: 'w2v', name: 'wav2vec2', short: 'wav2vec2', facts: '1,3 ГБ · 75 % слов точнее 100 мс', text: 'Русский и английский. Работает и без мощной видеокарты.' },
     { value: 'mms', name: 'MMS-FA', short: 'MMS-FA', facts: 'много языков · 69 % слов точнее 100 мс', text: 'Для песен не на русском и не на английском.' },
     { value: 'giga', name: 'GigaAM v4', short: 'GigaAM', facts: 'русский и английский', text: 'Считает на процессоре, чуть грубее wav2vec2.' },

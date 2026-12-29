@@ -19,7 +19,6 @@ import { SYL, forgetAll, setSylMem } from '../syllables.ts';
 import { setAgent } from '../agents.ts';
 import { stretchAll, copyTiming, fitLines, pasteTimingHere, repeatChorus, setAutoFit, setFitPad, shiftLines } from '../lineEdit.ts';
 import { alignLabel, autoAlign, selectedAlignLines, importVocals, openAlignPanel, setupLabel } from '../autoAlign.ts';
-import { AudioProgress } from './AudioProgress.tsx';
 import { W, songLen, waveSpec } from '../waveform/wave.ts';
 const setWaveView = (v: typeof S.waveView) => { S.waveView = v; ls.set('waveView', v); emit(); drawWave(); };
 import {
@@ -236,11 +235,10 @@ const toolbarHeight = (el: HTMLElement) => {
   const o = new ResizeObserver(resize); o.observe(el); resize(); return () => o.disconnect();
 };
 const ActivityCards = () => <>
-    {S.align && <AudioProgress />}
     {!S.align && S.setup && <div className="runbar"><i style={{ width: S.setup.pct + '%' }} /></div>}
     <SyllableReview />
 </>;
-/** The Studio header is one fixed row, so progress and syllable forms get their own row below it. */
+/** The Studio header is one fixed row, so setup progress and syllable forms get their own row below it. */
 export function EditorActivity() {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => ref.current ? toolbarHeight(ref.current) : undefined, []);

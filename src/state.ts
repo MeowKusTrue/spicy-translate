@@ -77,7 +77,7 @@ export function setVoff(v: number) { S.voff = clamp(Math.round(v), -1000, 1000);
 export function status(which: 'st1' | 'st2', msg?: string, cls?: string) { S[which] = { msg: msg || '', cls: cls || '' }; emit(); }
 let toastT: ReturnType<typeof setTimeout> | undefined;
 export function toast(msg: string, cls?: string) {
-  S.toast = { msg, cls: cls || '' }; clearTimeout(toastT); toastT = setTimeout(() => { S.toast = { msg: '', cls: '' }; emit(); }, 4000);
+  S.toast = { msg, cls: cls || '' }; clearTimeout(toastT); toastT = setTimeout(() => { S.toast = { msg: '', cls: '' }; emit(); }, cls === 'err' ? 9000 : 4000);
   status('st2', msg, cls);
 }
 

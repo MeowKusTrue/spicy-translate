@@ -53,9 +53,10 @@ test('durable hash cache, isolated operations, RX import and conflict safety', {
     const args = process.argv.slice(2), out = args[args.indexOf('-o') + 1];
     const detectOnly = args.includes('--detect-only');
     if (detectOnly && (!args.includes('--detect-back') || args.includes('--vocal-file') || args.includes('--transcribe'))) process.exit(10);
-    if (!args.includes('--separate-only') && !args.includes('--vocal-file') && !detectOnly) process.exit(8);
+    const onMix = args.includes('--no-separation');
+    if (!args.includes('--separate-only') && !args.includes('--vocal-file') && !detectOnly && !onMix) process.exit(8);
     let vocal = args.includes('--vocal-file') ? args[args.indexOf('--vocal-file') + 1] : '';
-    if (!vocal) {
+    if (!vocal && !onMix) {
       const stems = args.includes('--stems-dir') ? args[args.indexOf('--stems-dir') + 1] : out.replace(/\\.json$/, '.stems');
       fs.mkdirSync(stems, {recursive:true});
       const requested = args[args.indexOf('--sep')+1], source = ['roformer', 'kim-vocal-2'].includes(requested) ? requested : 'htdemucs';
@@ -95,6 +96,12 @@ test('durable hash cache, isolated operations, RX import and conflict safety', {
     const project = { lines: [{ t: 0, end: 1, text: 'existing words', tr: 'unchanged translation' }], meta: { title: 'unchanged' }, backingCandidates: [{ text: 'keep' }] };
     const emptyProject = { lines: [], meta: { title: 'no lyrics', artist: 'preserve me' }, warnings: ['keep'], backingCandidates: [] };
     r = await request('/api/align?operation=words', 'POST', JSON.stringify(project)); assert.equal(r.status, 409);
+    assert.equal((await request('/api/align?operation=words&voice=mix&aligner=w2v', 'POST', JSON.stringify(project))).status, 409, 'only the lyrics aligner may use the full mix');
+    assert.equal((await request('/api/align?operation=words&voice=mix&aligner=song', 'POST', JSON.stringify(project))).status, 200);
+    assert.equal((await finished()).vocals, false, 'a run on the mix leaves no vocal');
+    const mixArgs = JSON.parse(fs.readFileSync(path.join(fake, 'runs.log'), 'utf8').trim().split('\n').at(-1));
+    assert.ok(mixArgs.includes('--no-separation') && !mixArgs.includes('--vocal-file'));
+    fs.rmSync(path.join(fake, 'runs.log'));
     assert.equal((await request('/api/align?operation=transcribe', 'POST', JSON.stringify(emptyProject))).status, 409);
     r = await request('/api/align?operation=separate', 'POST', JSON.stringify(project)); assert.equal(r.status, 200);
     const separateRun = r.data.runId; assert.match(separateRun, /^[a-f0-9-]{36}$/);
