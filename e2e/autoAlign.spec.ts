@@ -67,7 +67,7 @@ test('inline model hints and hardware preset explain the choice and preserve bac
   await page.locator('#nav-sync').click(); await page.locator('#helpClose').click();
   await page.locator('#btnEditorCommands').click();
   await page.locator('#btnAlignPanel').click();
-  await expect(page.locator('#alignRecommendation')).toContainText('MelBand-RoFormer + Whisper Turbo + wav2vec2');
+  await expect(page.locator('#alignRecommendation')).toContainText('MelBand-RoFormer + Whisper Turbo + w2v-BERT Lyrics');
   await page.locator('#alignAdvanced > summary').click();
   await expect(page.locator('#alignMemory')).toContainText('10.0 ГБ всего, 5.0 ГБ свободно');
   await expect(page.locator('#alignDetectBack')).toHaveCount(0);

@@ -49,7 +49,7 @@ it('presets reset all relevant options, distinguish CPU from balanced, and prese
   config.applyAlignPreset('balanced');expect(config.currentAlignPreset()).toBe('balanced');expect(config.backendSelection).toBe('auto');
   config.setAlignBackend('dml');config.applyAlignPreset('maximum');expect(config.currentAlignPreset()).toBe('maximum');
   expect(config.backendSelection).toBe('dml');
-  expect(config.modelOptions).toEqual({sep:'roformer',asr:'large-v3',aligner:'w2v',locateLines:true,passes:3,detectBack:false});
+  expect(config.modelOptions).toEqual({sep:'roformer',asr:'large-v3',aligner:'song',locateLines:true,passes:3,detectBack:false});
   config.setModelOptions({passes:2});expect(config.currentAlignPreset()).toBeNull();
   vi.resetModules();config=await import('../src/autoAlign.ts');
   expect(config.modelOptions.passes).toBe(2);expect(config.backendSelection).toBe('dml');

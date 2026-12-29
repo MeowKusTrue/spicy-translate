@@ -3,14 +3,14 @@ import { editorText } from './editor.ts';
 import { syncComplete, wordList } from './words.ts';
 import type { Layer, Line } from './types.ts';
 
-export interface AlignOptions { sep: 'htdemucs' | 'roformer' | 'kim-vocal-2'; asr: 'turbo' | 'large-v3'; aligner: 'w2v' | 'mms' | 'giga'; detectBack: boolean; locateLines: boolean; passes: 1 | 2 | 3 }
+export interface AlignOptions { sep: 'htdemucs' | 'roformer' | 'kim-vocal-2'; asr: 'turbo' | 'large-v3'; aligner: 'w2v' | 'mms' | 'giga' | 'song'; detectBack: boolean; locateLines: boolean; passes: 1 | 2 | 3 }
 /** A starting point, not a measured quality ranking for the user's song. */
 export function recommendedModels(backend: string, lang: string): Pick<AlignOptions, 'sep' | 'asr' | 'aligner'> {
-  return { sep: backend === 'cuda' ? 'roformer' : 'htdemucs', asr: 'turbo', aligner: /^(ru|en)$/.test(lang) ? 'w2v' : 'mms' };
+  return { sep: backend === 'cuda' ? 'roformer' : 'htdemucs', asr: 'turbo', aligner: !/^(ru|en)$/.test(lang) ? 'mms' : backend === 'cuda' ? 'song' : 'w2v' };
 }
 export function alignOptions(value: Partial<AlignOptions> = {}): AlignOptions {
   return { sep: value.sep === 'roformer' || value.sep === 'kim-vocal-2' ? value.sep : 'htdemucs', asr: value.asr === 'large-v3' ? 'large-v3' : 'turbo',
-    aligner: value.aligner === 'mms' || value.aligner === 'giga' ? value.aligner : 'w2v', detectBack: value.detectBack === true, locateLines: value.locateLines === true,
+    aligner: value.aligner === 'mms' || value.aligner === 'giga' || value.aligner === 'song' ? value.aligner : 'w2v', detectBack: value.detectBack === true, locateLines: value.locateLines === true,
     passes: value.passes === 2 || value.passes === 3 ? value.passes : 1 };
 }
 /** Only known Python options may cross the HTTP boundary. */

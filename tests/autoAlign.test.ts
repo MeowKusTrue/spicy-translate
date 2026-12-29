@@ -62,7 +62,7 @@ describe('auto alignment models and backing import', () => {
     expect(alignmentCandidates([candidate],[protectedLine],null,true)).toHaveLength(1);
   });
   it('suggests a starting point for the selected hardware and song language', () => {
-    expect(recommendedModels('cuda', 'ru')).toEqual({ sep: 'roformer', asr: 'turbo', aligner: 'w2v' });
+    expect(recommendedModels('cuda', 'ru')).toEqual({ sep: 'roformer', asr: 'turbo', aligner: 'song' });
     expect(recommendedModels('cpu', 'en')).toEqual({ sep: 'htdemucs', asr: 'turbo', aligner: 'w2v' });
     expect(recommendedModels('dml', 'fr')).toEqual({ sep: 'htdemucs', asr: 'turbo', aligner: 'mms' });
     expect(recommendedModels('xpu', 'ru').sep).toBe('htdemucs');
@@ -73,6 +73,7 @@ describe('auto alignment models and backing import', () => {
     expect(alignArgs(new URLSearchParams('sep=kim-vocal-2')))
       .toEqual(['--sep', 'kim-vocal-2', '--asr', 'turbo', '--aligner', 'w2v']);
     expect(alignArgs(new URLSearchParams('aligner=giga'))).toEqual(['--sep', 'htdemucs', '--asr', 'turbo', '--aligner', 'giga']);
+    expect(alignArgs(new URLSearchParams('aligner=song'))).toEqual(['--sep', 'htdemucs', '--asr', 'turbo', '--aligner', 'song']);
     expect(alignArgs(new URLSearchParams('sep=../../file&asr=--force&aligner=evil&lang=--force&detectBack=true')))
       .toEqual(['--sep', 'htdemucs', '--asr', 'turbo', '--aligner', 'w2v']);
   });
@@ -97,6 +98,7 @@ describe('auto alignment models and backing import', () => {
     expect(versions).not.toContain(undefined); expect(new Set(versions).size).toBe(1);
     const config = JSON.parse(fs.readFileSync(new URL('../desktop/src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
     expect(config.bundle.resources['../../experiments/auto-align/giga.py']).toBe('auto-align/giga.py');
+    expect(config.bundle.resources['../../experiments/auto-align/song.py']).toBe('auto-align/song.py');
     expect(config.bundle.resources['../../experiments/auto-align/line_windows.py']).toBe('auto-align/line_windows.py');
   });
   it('allows the dialog command used by native confirmation in the desktop editor', () => {

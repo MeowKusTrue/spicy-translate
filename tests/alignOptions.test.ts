@@ -3,7 +3,7 @@ import { alignPresetMatch, alignPresetOptions, readAlignConfig, recommendedAlign
 import type { AlignOptions } from '../src/core/autoAlign.ts';
 
 it('maximum quality is a complete language-aware profile, never backing discovery',()=>{
-  for(const [lang,aligner] of [['ru','w2v'],['en','w2v'],['fr','mms'],['kk','mms']]) {
+  for(const [lang,aligner] of [['ru','song'],['en','song'],['fr','mms'],['kk','mms']]) {
     expect(alignPresetOptions('maximum',lang)).toEqual({sep:'roformer',asr:'large-v3',aligner,locateLines:true,passes:3,detectBack:false});
   }
 });

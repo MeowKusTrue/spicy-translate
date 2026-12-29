@@ -400,6 +400,7 @@ class MmsModel:
 class Aligner:
     def __init__(self, device, model=None, kind='w2v'):
         self.device, self.override, self.m, self.kind = device, model, {}, kind
+        self.shift = 0  # 'song' only: s the chunk borders move, so that every pass hears another context
 
     def load(self, lang):
         if self.kind == 'mms': lang = 'mms'  # one model for every language
@@ -441,6 +442,7 @@ class Aligner:
     def align(self, audio, t0, t1, text, lang, core=None):
         """core: (t, end) from LRC; letters outside it cost OUT_PEN per frame"""
         if self.kind == 'giga': return self.align_giga(audio, t0, t1, text, core)
+        if self.kind == 'song': return self.align_song(audio, t0, t1, text, core)
         import torch
         us = units(text)
         proc, model, vocab = self.load(lang)
@@ -460,6 +462,17 @@ class Aligner:
             with torch.no_grad():
                 lp = torch.log_softmax(model(x).logits[0].float(), -1).cpu().numpy()
         return self.spans(lp, ids, owner, us, proc.tokenizer.pad_token_id, s0, s1, core)
+
+    def align_song(self, audio, t0, t1, text, core=None):
+        import song
+        if 'song' not in self.m: self.m['song'] = song.Model(self.device)
+        g, us = self.m['song'], units(text)
+        ids, owner = self.tokens(us, g.vocab, 'song')
+        if not ids: return None
+        lp, start = g.heard(audio, t0, t1, self.shift)
+        if lp is None or len(lp) < song.FPS // 4: return None
+        s0 = int(start * SR)
+        return self.spans(lp, ids, owner, us, g.blank, s0, s0 + len(lp) * SR // song.FPS, core)
 
     def align_giga(self, audio, t0, t1, text, core=None):
         import giga
@@ -842,8 +855,8 @@ def main(argv=None):
     ap.add_argument('--passes', type=int, choices=[1,2,3], default=1, help='full recognition/alignment passes with agreement-filtered mean timings')
     ap.add_argument('--layers', choices=['both','orig','bgo'], default='both', help='existing text layers to synchronize')
     ap.add_argument('--song-lang', help='language of the song for --transcribe (ru, en…); default: detect')
-    ap.add_argument('--aligner', choices=['w2v', 'mms', 'giga'], default='w2v', help='w2v: wav2vec2 xlsr per language; mms: torchaudio MMS-FA (multilingual); giga: GigaAM v4 (ru/en, CPU)')
-    ap.add_argument('--bg-aligner', choices=['w2v', 'mms', 'giga'], default='mms', help='aligner for backing vocals (default mms: bench.py median 416 -> 137 ms on «Пальма»)')
+    ap.add_argument('--aligner', choices=['w2v', 'mms', 'giga', 'song'], default='w2v', help='w2v: wav2vec2 xlsr per language; mms: torchaudio MMS-FA (multilingual); giga: GigaAM v4 (ru/en, CPU); song: w2v-bert trained on sung lyrics')
+    ap.add_argument('--bg-aligner', choices=['w2v', 'mms', 'giga', 'song'], help='aligner for backing vocals (default: song with --aligner song, else mms: bench.py median 416 -> 137 ms on «Пальма»)')
     ap.add_argument('--snap', type=float, default=0.0, help='s: move auto word starts to the nearest attack of the vocal stem within this window')
     ap.add_argument('--shift', type=float, default=0.0, help='s added to every auto word (constant model delay)')
     a = ap.parse_args(argv)
@@ -927,6 +940,7 @@ def run(a, emit):
         emit(done=True,device=dev_name(dev),out=os.path.abspath(a.out),vocals=vpath)
         return
     al, total = Aligner(dev, a.model, a.aligner), len(proj['lines'])
+    a.bg_aligner = a.bg_aligner or ('song' if a.aligner == 'song' else 'mms')
     bal = al if a.bg_aligner == a.aligner else Aligner(dev, None, a.bg_aligner)  # backing vocals: its own model
     nonlocal_bal = [bal]
 
@@ -963,8 +977,8 @@ def run(a, emit):
                 reject(i, layer, 'line-not-found')
                 return None
             t, end = line_consensus
-            src = back if layer == 'bgo' and back is not None else voc
             model = nonlocal_bal[0] if layer == 'bgo' else al
+            src = back if layer == 'bgo' and back is not None and a.bg_aligner != 'song' else voc
             results = []
             for number, window in enumerate(windows_):
                 stage('align', i, total, track=layer, **{'pass': number+1, 'passTotal': passes})
@@ -972,6 +986,7 @@ def run(a, emit):
                     results.append(None); continue
                 # Fresh acoustic context even when all ASR boundaries agree.
                 pad = a.pad * (1., .65, 1.25)[number]
+                model.shift = 9 * number
                 try:
                     result = model.align(src, window[0]-pad, window[1]+pad,
                                          text, a.lang or lang_of(text), (t, end))
@@ -999,7 +1014,7 @@ def run(a, emit):
             return None
         t, end = located[i] if located is not None else (float(ln['t']), float(ln.get('end') or ln['t'] + 10))
         src = voc
-        if layer == 'bgo' and back is not None:
+        if layer == 'bgo' and back is not None and a.bg_aligner != 'song':  # 'song' hears both voices better in the whole vocal
             w = slice(max(0, int((t - a.pad) * SR)), int((end + a.pad) * SR))
             if np.sqrt(np.mean(back[w] ** 2)) >= BACK_MIN * np.sqrt(np.mean(voc[w] ** 2) + 1e-12): src = back
         print(f'\r{i + 1}/{total} {layer}', end='', file=sys.stderr); stage('align', i, total)

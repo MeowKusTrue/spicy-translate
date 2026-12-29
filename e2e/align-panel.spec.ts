@@ -73,7 +73,7 @@ test('maximum preset and install target persist while custom changes clear exact
   await page.locator('#alignAdvanced > summary').click();
   await expect(page.locator('#alignSeparator')).toHaveValue('roformer');
   await expect(page.locator('#alignAsr')).toHaveValue('large-v3');
-  await expect(page.locator('#alignModel')).toHaveValue('w2v');
+  await expect(page.locator('#alignModel')).toHaveValue('song');
   await expect(page.locator('#alignLocateLines')).toBeChecked();
   await expect(page.locator('#alignPasses')).toHaveValue('3');
   await page.locator('#btnAlignDone').click();await openPanel(page);

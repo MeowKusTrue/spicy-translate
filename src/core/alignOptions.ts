@@ -20,7 +20,7 @@ export function recommendedAlignOptions(backend: string, lang: string): AlignOpt
 }
 
 export function alignPresetOptions(preset: AlignPreset, lang: string): AlignOptions {
-  const base = recommendedAlignOptions('', lang);
+  const base = recommendedAlignOptions(preset === 'maximum' ? 'cuda' : '', lang);
   return preset === 'maximum' ? { ...base, sep: 'roformer', asr: 'large-v3', locateLines: true, passes: 3 } : base;
 }
 
