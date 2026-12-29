@@ -1,4 +1,5 @@
 import {expect, test} from '@playwright/test';
+import { openMenu } from './menus.ts';
 
 test.use({storageState:{cookies:[],origins:[]}});
 const lines=[
@@ -14,15 +15,15 @@ test.beforeEach(async({page,request})=>{
 
 test('new default has focused actions, classic switch persists and karaoke settings/content survive',async({page})=>{
   await expect(page.locator('html')).toHaveAttribute('data-layout','studio');
-  await expect(page.locator('#btnStudioExport')).toHaveText('Проверить и экспортировать');
-  await expect(page.locator('#btnFitEveryLine')).toBeVisible();
+  await expect(page.locator('#btnStudioExport')).toHaveText('Экспорт');
+  await expect(page.locator('#btnFitEveryLine')).toBeHidden();
   await expect(page.locator('#syncLines')).toBeHidden();
   await expect(page.locator('#btnEditorCommands')).toBeVisible();
   await page.locator('#ln0 .t').click();
   await expect(page.locator('#btnStageEditText')).toBeVisible();
   const glyphs=await page.locator('#pl0 .lt').count();expect(glyphs).toBeGreaterThan(0);
   await page.locator('.stset>summary').click();await expect(page.locator('#fxChk')).toBeChecked();await page.keyboard.press('Escape');
-  await page.locator('#btnWorkspaceLayout').click();await expect(page.locator('html')).toHaveAttribute('data-layout','classic');
+  await openMenu(page,'project');await page.locator('#btnWorkspaceLayout').click();await expect(page.locator('html')).toHaveAttribute('data-layout','classic');
   await expect(page.locator('#btnStudioExport')).toHaveText('Экспорт TTML');
   expect(await page.locator('#pl0 .lt').count()).toBe(glyphs);
   await page.reload();await expect(page.locator('html')).toHaveAttribute('data-layout','classic');
@@ -43,7 +44,7 @@ test('tools retain advanced actions and selected text can be edited without touc
   await expect.poll(async()=>(await(await request.get('/api/project')).json()).project.lines[0].text).toBe('Небо в тиши');
   const saved=(await(await request.get('/api/project')).json()).project;
   expect(saved.lines[0].sync.orig[0]).toEqual(lines[0].sync.orig[0]);
-  await page.locator('#btnStageExactTime').click();await expect(page.locator('#wordInspector')).toBeVisible();
+  await openMenu(page,'stage');await page.locator('#btnStageExactTime').click();await expect(page.locator('#wordInspector')).toBeVisible();
 });
 
 test('project and language actions remain available and sidebar matches its accessible width',async({page})=>{
@@ -56,7 +57,7 @@ test('project and language actions remain available and sidebar matches its acce
   await expect(grip).toHaveAttribute('aria-valuenow','600');
   await expect.poll(async()=>Math.round((await page.locator('main>.col').first().boundingBox())!.width)).toBe(600);
   await grip.press('Home');await expect.poll(async()=>Math.round((await page.locator('main>.col').first().boundingBox())!.width)).toBe(180);
-  await page.locator('#btnWorkspaceProjects').click();await expect(page.locator('#btnNewProject')).toBeVisible();
+  await openMenu(page,'project');await page.locator('#btnWorkspaceProjects').click();await expect(page.locator('#btnNewProject')).toBeVisible();
   await page.locator('#btnNewProject').click();await expect(page.locator('#snaps')).toContainText('Малиновый рассвет');
 });
 
@@ -68,8 +69,8 @@ for(const size of [{width:1440,height:900},{width:1280,height:720}]) {
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     await page.screenshot({path:test.info().outputPath('studio.png')});
     await page.locator('#btnStageEditText').click();await expect(page.locator('#previewEditText')).toBeVisible();
-    const save=await page.locator('#btnPreviewSave').boundingBox(),player=await page.locator('.stage .player').boundingBox();
-    expect(save!.y+save!.height).toBeLessThanOrEqual(player!.y+1);
+    const save=await page.locator('#btnPreviewSave').boundingBox(),card=await page.locator('.stage').boundingBox();
+    expect(save!.y+save!.height).toBeLessThanOrEqual(card!.y+card!.height+1);
     await page.locator('#btnPreviewCancel').click();await page.locator('#btnStudioExport').click();
     await expect(page.locator('#btnDl')).toBeVisible();
   });

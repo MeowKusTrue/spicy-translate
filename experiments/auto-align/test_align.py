@@ -33,6 +33,10 @@ def mono(r): return all(a < b for a, b in r) and all(x[1] <= y[0] + 1e-9 for x, 
 # to_units(): letterless unit takes the gap after its neighbour, b never past next a
 r = to_units([('ab', True), ('—', True), ('c', True)], [0, 0, 2], [(10, 11), (12, 13), (40, 41)], 0.02, 1.0, 3.0)
 assert r == [(1.18, 1.26), (1.26, 1.8), (1.8, 2.12)], r  # 'ab' too short -> starts earlier
+# hold: the last word ends that long after its last letter; the next word still cuts it
+for hold in (.3, .15):
+    r = to_units([('ab', True), ('cd', True), ('ef', True)], [0, 1, 2], [(10, 20), (22, 40), (90, 100)], .02, 0., 5., hold)
+    assert r[0][1] == .44 and r[1][1] == round(.8 + hold, 3) and r[2][1] == round(2 + hold, 3), r
 # bug: two letterless words at line start used to share one 0.2 s slot (palma line 27)
 r = to_units([('Say', True), ('ahh,', True), ('море', True)], [2, 2], [(100, 101), (103, 104)], 0.02, 75.0, 80.0)
 assert mono(r) and r[0][0] < r[1][0] < r[2][0], r

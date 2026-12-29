@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openMenu } from './menus.ts';
 
 const lines = [
   {t:1,end:2,text:'Готово',tr:'',sync:{orig:[{a:1,b:2}]}},
@@ -28,7 +29,7 @@ test('clicking untimed preview selects the actual word, enables actions and keep
   await expect(page.locator('#previewWorkflowStatus')).toContainText('Нет таймингов');
   await expect(page.locator('#previewTimingHint')).toContainText('только для превью');
   for(const id of ['btnStageEditText','btnStageSyllables','btnStageExactTime'])await expect(page.locator('#'+id)).toBeEnabled();
-  await page.locator('#btnStageExactTime').click();
+  await openMenu(page,'stage');await page.locator('#btnStageExactTime').click();
   await expect(page.locator('#wordInspector')).toContainText('Строка 2 · слово 2');
   expect((await(await request.get('/api/project')).json()).project.lines).toEqual(lines);
 });
@@ -48,7 +49,7 @@ test('next review advances through missing and automatic words without creating 
   await at(page,1.5);await page.locator('#pl0 > .w').click();
   const next=page.locator('#btnStageReviewNext');await expect(next).toHaveText('Следующее для проверки · 5');
   await next.click();await expect(page.locator('#previewWorkflowStatus')).toContainText('Строка 2');
-  await page.locator('#btnStageExactTime').click();await expect(page.locator('#wordInspector')).toContainText('Строка 2 · слово 1');
+  await openMenu(page,'stage');await page.locator('#btnStageExactTime').click();await expect(page.locator('#wordInspector')).toContainText('Строка 2 · слово 1');
   await next.click();await expect(page.locator('#wordInspector')).toContainText('Строка 2 · слово 2');
   await next.click();await expect(page.locator('#previewWorkflowStatus')).toContainText('Строка 3');
   await expect(page.locator('#previewWorkflowStatus')).toContainText('Авточерновик');

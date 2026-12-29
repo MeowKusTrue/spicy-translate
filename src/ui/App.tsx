@@ -6,7 +6,7 @@ import { PAGES, setPage } from '../hotkeys.ts';
 import { MetaModal } from './MetaModal.tsx';
 import { AudioCard, ExportCard, HistoryCard, LinesCard, Next, SearchCard, TextCard, TranslateCard } from './Cards.tsx';
 import { Stage } from './Stage.tsx';
-import { SyncDock, EditorToolbar } from './SyncDock.tsx';
+import { SyncDock, EditorActivity, EditorToolbar } from './SyncDock.tsx';
 import { HelpModal } from './HelpModal.tsx';
 import { Drop } from './Drop.tsx';
 import { Palette, openPalette } from './Palette.tsx';
@@ -22,7 +22,7 @@ import { SidebarResize } from './SidebarResize.tsx';
 import { resetWorkspaceLayout, setWorkspaceLayout, workspaceLayout } from './layout.ts';
 import { savePreviewEdit } from '../previewEdit.ts';
 import { reviewProject } from '../exporting.ts';
-import { GraphiteNavigation, StudioIcon } from './GraphiteWorkspace.tsx';
+import { StudioIcon } from './GraphiteWorkspace.tsx';
 import { AudioProgress } from './AudioProgress.tsx';
 
 export function stepInfo() {
@@ -89,44 +89,66 @@ export function App() {
       if (settings) { settings.open = true; settings.querySelector('summary')?.focus(); }
     });
   };
+  const settingsItems = <>
+    <button className="sm" onClick={() => showSettings('previewSettings')}>Настройки превью и звука…</button>
+    <button className="sm" onClick={() => showSettings('timingSettings')}>Настройки разметки…</button>
+    <button className="sm" onClick={() => { S.metaEd = true; emit(); }}>Метаданные песни…</button>
+    {S.live && <small>{S.live.msg}</small>}
+    <button className="sm" onClick={openPalette}>Все действия · Ctrl+K</button>
+  </>;
   return <>
+    {studio ? <header className="studio-header" data-tauri-drag-region={isApp || undefined}>
+      <h1 className="studio-track" data-tauri-drag-region={isApp || undefined}><b data-tauri-drag-region={isApp || undefined}>{S.meta.title || 'Новый проект'}</b><small data-tauri-drag-region={isApp || undefined}>{S.meta.artist || 'Загрузи текст и аудио'}</small></h1>
+      <Nav />
+      <span className="studio-history-actions" role="group" aria-label="История правок"><button className="sm studio-undo" aria-label="Отменить" title="Ctrl+Z" disabled={!!S.editDraft || !S.undo.length} onClick={doUndo}><StudioIcon kind="undo" /></button><button className="sm studio-undo" aria-label="Повторить" title="Ctrl+Shift+Z" disabled={!!S.editDraft || !S.redo.length} onClick={doRedo}><StudioIcon kind="redo" /></button></span>
+      <div style={{ flex: 1, alignSelf: 'stretch' }} data-tauri-drag-region={isApp || undefined}></div>
+      <span className={'pill ' + S.save.cls} id="saveInd" title={'Проект сохраняется автоматически. ' + S.save.msg}>{S.save.msg}</span>
+      <EditorToolbar key={layoutReset} />
+      <button className="sm graphite-automation" id="btnStudioModels" onClick={openAlignPanel}>Авто-тайминг</button>
+      <button className="pri sm" id="btnStudioExport" title="Проверить и экспортировать" onClick={() => setPage('export')}>Экспорт</button>
+      <details className="menu workspace-menu" id="workspaceSettings" onClickCapture={e => { if ((e.target as Element).closest('.pop > button')) e.currentTarget.open = false; }}>
+        <summary className="btn sm" id="btnWorkspaceSettings" aria-label="Настройки и проект" title="Настройки и проект">⋯</summary>
+        <div className="pop">
+          <button className="sm" id="btnWorkspaceProjects" onClick={() => setPage('track')}>Проекты</button>
+          <button className="sm" id="btnProjectCheck" disabled={!S.lines.length} onClick={reviewProject}>Проверить проект</button>
+          <small>Что попадёт в TTML</small><ModePicker />
+          {settingsItems}
+          <button className="sm" id="btnResetWorkspaceLayout" title="Восстановить вид Studio и панели; текст, аудио и история правок сохраняются" onClick={resetLayout}>Сбросить раскладку</button>
+          <button className="sm" id="btnWorkspaceLayout" title="Меняет только компоновку; анимация караоке сохраняется" aria-pressed={true} onClick={changeLayout}>Прежний вид</button>
+        </div>
+      </details>
+      {isApp && <WinButtons />}
+    </header> : null}
+    {studio ? <EditorActivity /> : <>
     <header className="studio-header" data-tauri-drag-region={isApp || undefined}>
-      <div className="logo" data-tauri-drag-region={isApp || undefined}>{studio ? <StudioIcon kind="wave" /> : 'S'}</div>
+      <div className="logo" data-tauri-drag-region={isApp || undefined}>S</div>
       <div className="brand" data-tauri-drag-region={isApp || undefined}><h1 data-tauri-drag-region={isApp || undefined}>Spicy Translate</h1><span data-tauri-drag-region={isApp || undefined}>синхронный перевод для Spicy Lyrics · TTML</span></div>
       <div className="studio-track"><b>{S.meta.title || 'Новый проект'}</b><small>{S.meta.artist || 'Загрузи текст и аудио, чтобы начать'}</small></div>
       <div style={{ flex: 1, alignSelf: 'stretch' }} data-tauri-drag-region={isApp || undefined}></div>
-      {studio && <button className="sm studio-projects-button" id="btnWorkspaceProjects" onClick={() => setPage('track')}>Проекты</button>}
-      <button className="sm studio-layout-toggle" id="btnWorkspaceLayout" title="Меняет только компоновку; анимация караоке сохраняется" aria-pressed={studio} onClick={changeLayout}>{studio ? 'Прежний вид' : 'Новый вид'}</button>
-      <button className="sm palbtn" id="btnPalette" title="Все действия с поиском" aria-label="Все действия с поиском" onClick={openPalette}>{studio ? <StudioIcon kind="search" /> : '⌘'} <kbd>Ctrl+K</kbd></button>
+      <button className="sm studio-layout-toggle" id="btnWorkspaceLayout" title="Меняет только компоновку; анимация караоке сохраняется" aria-pressed={false} onClick={changeLayout}>Новый вид</button>
+      <button className="sm palbtn" id="btnPalette" title="Все действия с поиском" aria-label="Все действия с поиском" onClick={openPalette}>⌘ <kbd>Ctrl+K</kbd></button>
       <span className={'pill ' + (S.live?.cls || '')} id="liveLink" title="Связь с локальным сервером / MCP" hidden={!S.live}>{S.live?.msg}</span>
       <span className={'pill ' + S.save.cls} id="saveInd" title="Проект сохраняется автоматически в браузере">{S.save.msg}</span>
-      <span className="studio-history-actions" role="group" aria-label="История правок"><button className="sm studio-undo" aria-label="Отменить" title="Ctrl+Z" disabled={!!S.editDraft || !S.undo.length} onClick={doUndo}>{studio ? <StudioIcon kind="undo" /> : '↶'}</button><button className="sm studio-undo" aria-label="Повторить" title="Ctrl+Shift+Z" disabled={!!S.editDraft || !S.redo.length} onClick={doRedo}>{studio ? <StudioIcon kind="redo" /> : '↷'}</button></span>
+      <span className="studio-history-actions" role="group" aria-label="История правок"><button className="sm studio-undo" aria-label="Отменить" title="Ctrl+Z" disabled={!!S.editDraft || !S.undo.length} onClick={doUndo}>↶</button><button className="sm studio-undo" aria-label="Повторить" title="Ctrl+Shift+Z" disabled={!!S.editDraft || !S.redo.length} onClick={doRedo}>↷</button></span>
       <button className="sm" id="btnResetWorkspaceLayout" title="Восстановить вид Studio и панели; текст, аудио и история правок сохраняются" onClick={resetLayout}>Сбросить раскладку</button>
       <button className="sm" id="btnProjectCheck" disabled={!S.lines.length} onClick={reviewProject}>Проверить проект</button>
-      <button className="pri sm" id="btnStudioExport" onClick={() => setPage('export')}>{studio ? 'Проверить и экспортировать' : 'Экспорт TTML'}</button>
+      <button className="pri sm" id="btnStudioExport" onClick={() => setPage('export')}>Экспорт TTML</button>
       {isApp && <WinButtons />}
     </header>
     <div className="studio-nav"><Nav />
-      <button className={'sm' + (studio ? ' graphite-automation' : '')} id="btnStudioModels" onClick={openAlignPanel}>{studio && <StudioIcon kind="wave" />}{studio ? 'Авто-тайминг' : 'Автоматизация'}</button>
-      {!studio && <div className="studio-mode"><small>Задача проекта</small><ModePicker /></div>}
+      <button className="sm" id="btnStudioModels" onClick={openAlignPanel}>Автоматизация</button>
+      <div className="studio-mode"><small>Задача проекта</small><ModePicker /></div>
       <details className="menu workspace-menu" id="workspaceSettings">
-        <summary className="btn sm" id="btnWorkspaceSettings">Настройки…{studio && ` · ${S.meta.mode === 'original' ? 'Оригинал' : S.meta.mode === 'translation' ? 'Перевод' : 'Два языка'}`}</summary>
-        <div className="pop">
-          {studio && <><small>Что попадёт в TTML</small><ModePicker /></>}
-          <button className="sm" onClick={() => showSettings('previewSettings')}>Настройки превью и звука…</button>
-          <button className="sm" onClick={() => showSettings('timingSettings')}>Настройки разметки…</button>
-          <button className="sm" onClick={() => { S.metaEd = true; emit(); }}>Метаданные песни…</button>
-          {S.live && <small>{S.live.msg}</small>}
-          <button className="sm" onClick={openPalette}>Все действия · Ctrl+K</button>
-        </div>
+        <summary className="btn sm" id="btnWorkspaceSettings">Настройки…</summary>
+        <div className="pop">{settingsItems}</div>
       </details>
     </div>
     <EditorToolbar key={layoutReset} />
+    </>}
     <AlignmentReview />
     <main className={'page-' + S.page + (studio && S.page === 'sync' ? ' graphite-workspace' : '') + (S.page === 'sync' && !linesShown() ? ' studio-hide-lines' : '')}>
       <div className="col" key={S.page}>{S.align && S.page !== 'sync' && S.page !== 'track' && <AudioProgress location="audio" />}<Page /></div>
       <div className="col"><Stage /></div>
-      {studio && S.page === 'sync' && <GraphiteNavigation />}
       {S.page === 'sync' && linesShown() && <SidebarResize key={layoutReset} />}
     </main>
     <SyncDock />

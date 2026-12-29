@@ -38,9 +38,8 @@ html[data-layout="studio"] {
   --gap: 12px;
   --ease: cubic-bezier(.2, 0, 0, 1);
   --studioHeaderH: 60px;
-  --studioNavH: 52px;
-  --graphiteNavW: 160px;
-  --studioDockH: min(clamp(252px, var(--dockH, 360px), 40dvh), max(192px, calc(100dvh - var(--studioChromeH) - 44px - 300px)));
+  --studioNavH: 0px;
+  --studioDockH: min(clamp(322px, var(--dockH, 360px), 47dvh), max(260px, calc(100dvh - var(--studioChromeH) - 260px)));
   color-scheme: light dark;
 }
 html[data-layout="studio"][data-theme="dark"], html[data-layout="studio"] .stage { color-scheme: dark; }
@@ -68,7 +67,6 @@ html[data-layout="studio"] .item { border-radius: 16px; background: var(--field)
 
 /* Header and tabs lie on the ground, not on bars. */
 html[data-layout="studio"] header.studio-header { padding: 0 16px; gap: 6px; border-bottom: 0; background: var(--bg); }
-html[data-layout="studio"] header.studio-header h1 { font-size: 16px; font-weight: 700; letter-spacing: 0; }
 html[data-layout="studio"] .studio-track { border-left: 0; }
 html[data-layout="studio"] .studio-track b { font-size: 14px; font-weight: 600; }
 html[data-layout="studio"] header.studio-header > button, html[data-layout="studio"] .studio-header #btnStudioExport { min-height: 38px; padding: 7px 14px; font-size: 13px; }
@@ -76,16 +74,6 @@ html[data-layout="studio"] header.studio-header > button:not(.pri) { background:
 html[data-layout="studio"] header.studio-header > button:not(.pri, :disabled):hover { background: var(--field); }
 html[data-layout="studio"] .studio-history-actions { border-left: 0; padding-left: 0; }
 html[data-layout="studio"] .studio-history-actions button { width: 38px; height: 38px; display: grid; place-items: center; background: transparent; }
-html[data-layout="studio"] .studio-nav { background: var(--bg); border-bottom: 0; padding: 0 12px; gap: 8px; }
-html[data-layout="studio"] .studio-nav .nav { flex: 0 1 auto; margin-right: auto; border: 0; border-radius: 999px; background: var(--card); padding: 4px; gap: 2px; height: 46px; scrollbar-width: none; }
-html[data-layout="studio"] .studio-nav .nav button { height: 38px; padding: 0 16px; border: 0; font-size: 14px; }
-html[data-layout="studio"] .studio-nav .nav button.on { background: var(--ton); color: var(--on-ton); font-weight: 600; }
-html[data-layout="studio"] .studio-nav .nav button.on :is(i, em) { color: inherit; }
-html[data-layout="studio"] .studio-nav .nav button i { font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; }
-html[data-layout="studio"] .studio-nav :is(.graphite-automation, .workspace-menu > summary) { min-height: 38px; padding: 8px 16px; font-size: 13px; border: 0; }
-html[data-layout="studio"] .studio-nav .graphite-automation { background: var(--ton); color: var(--on-ton); }
-html[data-layout="studio"] .studio-nav .graphite-automation svg { color: inherit; }
-html[data-layout="studio"] .studio-nav .workspace-menu > summary { background: var(--card); }
 
 html[data-layout="studio"] .editor-toolbar { background: transparent; border: 0; }
 html[data-layout="studio"] .editor-toolbar .editor-quickbar { background: transparent; border: 0; padding: 5px 12px 9px; }
@@ -100,22 +88,18 @@ html[data-layout="studio"] .editor-tools-panel { border: 0; border-radius: var(-
 /* Cards on the ground: structure, lines, preview, timeline. */
 html[data-layout="studio"] main,
 html[data-layout="studio"] body.dock-open main { padding: 0 var(--gap) var(--gap); column-gap: var(--gap); }
-html[data-layout="studio"] body main.graphite-workspace.page-sync { padding: 0 var(--gap) var(--gap) calc(var(--graphiteNavW) + 2 * var(--gap)); }
+html[data-layout="studio"] body main.graphite-workspace.page-sync { padding: 0 var(--gap) var(--gap); }
 html[data-layout="studio"] main > .col { min-height: 0; }
 html[data-layout="studio"] main > .col:first-child,
 html[data-layout="studio"] main.graphite-workspace > .col:first-child { background: var(--card); border: 0; border-radius: var(--r); }
 html[data-layout="studio"] main .card { background: transparent; }
 html[data-layout="studio"] main .card h2 { font-size: 16px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--txt); }
 html[data-layout="studio"] main .card h2 b { background: var(--ton); color: var(--on-ton); border-radius: 50%; width: 24px; height: 24px; font-size: 12px; }
-html[data-layout="studio"] .graphite-structure { left: var(--gap); bottom: var(--gap); border: 0; border-radius: var(--r); padding: 18px 10px 12px; }
-html[data-layout="studio"] .graphite-structure h2 { font-size: 14px; margin-bottom: 12px; }
 html[data-layout="studio"] .graphite-section { padding: 9px 12px; border: 0; border-radius: 16px; font-size: 13px; }
 html[data-layout="studio"] .graphite-section[aria-current="location"] { background: var(--ton); color: var(--on-ton); }
-html[data-layout="studio"] :is(.graphite-section time, .compact-line .t, .stage .player .time, .timeline-position > span, .timeline-selected > span) { font-family: inherit; font-variant-numeric: tabular-nums; }
+html[data-layout="studio"] :is(.graphite-section time, .compact-line .t, :is(.stage, .montage-dock) .player .time, .timeline-position > span, .timeline-selected > span) { font-family: inherit; font-variant-numeric: tabular-nums; }
 html[data-layout="studio"] .graphite-section time { font-size: 12px; }
-html[data-layout="studio"] .graphite-track-summary { font-size: 12px; margin-top: 12px; padding-top: 14px; }
-html[data-layout="studio"] .graphite-track-summary p { font-size: 12px; line-height: 1.5; }
-html[data-layout="studio"] main.graphite-workspace .sidebar-resize { left: calc(var(--graphiteNavW) + 2 * var(--gap) + var(--studioListW) + 2px); bottom: var(--gap); border-radius: 4px; }
+html[data-layout="studio"] main.graphite-workspace .sidebar-resize { left: calc(var(--gap) + var(--studioListW) + 2px); bottom: var(--gap); border-radius: 4px; }
 
 html[data-layout="studio"] main.graphite-workspace .compact-lines > h2 { font-size: 18px; font-weight: 600; letter-spacing: 0; margin-bottom: 12px; }
 html[data-layout="studio"] .compact-tools button { background: var(--ton); color: var(--on-ton); padding: 6px 12px; font-size: 13px; }
@@ -135,27 +119,28 @@ html[data-layout="studio"] .stage-context-actions button { min-height: 32px; pad
 html[data-layout="studio"] .stage-context-actions .agent-picker button { padding: 4px 10px; background: transparent; }
 html[data-layout="studio"] .agent-picker button[aria-pressed="true"] { background: var(--ton); color: var(--on-ton); }
 html[data-layout="studio"] .stage .stset > summary.sbtn { border-radius: 999px; padding: 8px 14px; border-color: transparent; background: var(--field); }
-html[data-layout="studio"] .stage .player { background: transparent; border-top: 0; padding: 6px 16px 12px; color: var(--txt); }
-html[data-layout="studio"] .stage .player #btnPlay { width: 48px; height: 48px; border-radius: 50%; font-size: 17px; }
-html[data-layout="studio"] .stage .player select { border-radius: 999px; padding: 6px 10px; }
-html[data-layout="studio"] .stage .player :is(.btn, .voffb, .ic) { background: var(--field); font-family: inherit; }
+html[data-layout="studio"] :is(.stage, .montage-dock) .player { background: transparent; border-top: 0; padding: 6px 16px 12px; color: var(--txt); }
+html[data-layout="studio"] :is(.stage, .montage-dock) .player #btnPlay { width: 48px; height: 48px; border-radius: 50%; font-size: 17px; }
+html[data-layout="studio"] :is(.stage, .montage-dock) .player select { border-radius: 999px; padding: 6px 10px; }
+html[data-layout="studio"] :is(.stage, .montage-dock) .player :is(.btn, .voffb, .ic) { background: var(--field); font-family: inherit; }
+
+html[data-layout="studio"] .montage-dock > .player { padding: 10px 0 2px; min-height: 0; }
 
 /* Seek: a wave for what has been played, a line for the rest. --f comes from the playback loop. */
-html[data-layout="studio"] .stage .player #seek {
+html[data-layout="studio"] :is(.stage, .montage-dock) .player #seek {
   --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='16'%3E%3Cpath d='M-6 8Q0 0 6 8T18 8T30 8' fill='none' stroke='%23000' stroke-width='4'/%3E%3C/svg%3E");
   appearance: none; height: 32px; margin: 0; background: none; cursor: pointer; position: relative;
 }
-html[data-layout="studio"] .stage .player #seek::before,
-html[data-layout="studio"] .stage .player #seek::after { content: ''; position: absolute; pointer-events: none; }
-html[data-layout="studio"] .stage .player #seek::before { inset: 8px calc(100% - var(--f, 0%) + 4px) 8px 0; background: var(--acc); mask: var(--wave) 0 50% / 24px 16px repeat-x; }
-html[data-layout="studio"] .stage .player #seek::after { inset: 14px 0 14px calc(var(--f, 0%) + 5px); border-radius: 2px; background: color-mix(in srgb, var(--txt) 28%, transparent); }
-html[data-layout="studio"] .stage .player #seek::-webkit-slider-thumb { appearance: none; width: 5px; height: 24px; border-radius: 3px; background: var(--acc); position: relative; z-index: 1; }
-html[data-layout="studio"] .stage .player #seek::-moz-range-thumb { width: 5px; height: 24px; border: 0; border-radius: 3px; background: var(--acc); }
+html[data-layout="studio"] :is(.stage, .montage-dock) .player #seek::before,
+html[data-layout="studio"] :is(.stage, .montage-dock) .player #seek::after { content: ''; position: absolute; pointer-events: none; }
+html[data-layout="studio"] :is(.stage, .montage-dock) .player #seek::before { inset: 8px calc(100% - var(--f, 0%) + 4px) 8px 0; background: var(--acc); mask: var(--wave) 0 50% / 24px 16px repeat-x; }
+html[data-layout="studio"] :is(.stage, .montage-dock) .player #seek::after { inset: 14px 0 14px calc(var(--f, 0%) + 5px); border-radius: 2px; background: color-mix(in srgb, var(--txt) 28%, transparent); }
+html[data-layout="studio"] :is(.stage, .montage-dock) .player #seek::-webkit-slider-thumb { appearance: none; width: 5px; height: 24px; border-radius: 3px; background: var(--acc); position: relative; z-index: 1; }
+html[data-layout="studio"] :is(.stage, .montage-dock) .player #seek::-moz-range-thumb { width: 5px; height: 24px; border: 0; border-radius: 3px; background: var(--acc); }
 
 /* Timeline card. It keeps the height the splitter gives it; the margin comes out of that height. */
 html[data-layout="studio"] .montage-dock { left: var(--gap); right: var(--gap); bottom: var(--gap); height: calc(var(--studioDockH) - var(--gap)); border: 0; border-radius: var(--r); background: var(--card); padding: 0 16px 8px; }
 html[data-layout="studio"] body.editor-focus .montage-dock { height: calc(100dvh - var(--studioChromeH) - var(--editorToolbarH, 44px) - var(--gap)); }
-html[data-layout="studio"] .timeline-title b { font-size: 16px; font-weight: 600; }
 html[data-layout="studio"] .timeline-tools button { border-radius: 999px; font-size: 13px; padding: 5px 12px; }
 html[data-layout="studio"] .timeline-tools button[aria-pressed="true"] { background: var(--ton); color: var(--on-ton); }
 html[data-layout="studio"] .timeline-views { border: 0; border-radius: 999px; background: var(--field); }
@@ -163,7 +148,6 @@ html[data-layout="studio"] .timeline-navigation { border: 0; padding: 0; }
 html[data-layout="studio"] .montage-dock :is(.timeline-headers, .timeline-selection, .timeline-ruler) { background: transparent; border-color: transparent; }
 html[data-layout="studio"] .montage-dock .timeline-tracks { border: 0; }
 html[data-layout="studio"] .montage-dock .timeline-tracks #wave { background: var(--bg); border-radius: 16px; }
-html[data-layout="studio"] .timeline-overview #mini { border-radius: 9px; }
 html[data-layout="studio"] .montage-dock .lane-heading b { font-size: 12px; }
 html[data-layout="studio"] #dock #wordBar :is(button, summary) { border-radius: 999px; padding: 4px 12px; font-size: 12.5px; background: var(--field); border-color: transparent; }
 html[data-layout="studio"] #dock #wordBar .mk kbd { border-radius: 50%; box-shadow: none; }
@@ -181,7 +165,6 @@ html[data-layout="studio"] #alignPanel .align-presets button[aria-pressed="true"
 html[data-layout="studio"] #alignPanel .align-presets button[aria-pressed="true"] small { color: inherit; }
 
 @media (max-width: 1280px) {
-  html[data-layout="studio"] { --graphiteNavW: 132px; }
   html[data-layout="studio"] header.studio-header > button { padding: 7px 10px; }
   html[data-layout="studio"] #editorToolbar .editor-quickbar :is(button, .menu > summary) { padding: 5px 9px; }
 }
@@ -220,11 +203,191 @@ html[data-layout="studio"] main.graphite-workspace > .col:first-child { containe
   html[data-layout="studio"] main.graphite-workspace .compact-lines > :is(.lines, .hint) { grid-column: 1 / -1; }
 }
 html[data-layout="studio"] button.danger { color: var(--err); }
-html[data-layout="studio"] .studio-header .studio-layout-toggle[aria-pressed="true"] { color: var(--mut); }
-html[data-layout="studio"] .graphite-structure { overflow: hidden auto; scrollbar-width: thin; }
 html[data-layout="studio"] .compact-line .compact-translation { margin-top: 0; }
 @media (max-height: 850px) {
-  html[data-layout="studio"] .stage .player #btnPlay { width: 40px; height: 40px; font-size: 15px; }
-  html[data-layout="studio"] .stage .player { padding-bottom: 8px; row-gap: 4px; }
+  html[data-layout="studio"] :is(.stage, .montage-dock) .player #btnPlay { width: 40px; height: 40px; font-size: 15px; }
+  html[data-layout="studio"] :is(.stage, .montage-dock) .player { padding-bottom: 8px; row-gap: 4px; }
   html[data-layout="studio"] .stage-context-actions { padding-block: 4px; }
 }
+
+/* Roomy workspace (docs/design-explorations/roomy): one row on top, two equal cards, and a
+   timeline of three rows. Everything used rarely opens from a menu next to where it acts. */
+html[data-layout="studio"] header.studio-header { position: relative; z-index: 36; flex-wrap: nowrap; gap: 8px; padding: 0 12px 0 22px; }
+html[data-layout="studio"] header.studio-header h1.studio-track { flex: 0 1 auto; max-width: 190px; min-width: 70px; margin: 0 10px 0 0; padding: 0; line-height: 1.2; }
+html[data-layout="studio"] .studio-track :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-layout="studio"] .studio-track b { font-size: 16px; font-weight: 700; }
+html[data-layout="studio"] .studio-track small { font-size: 12.5px; font-weight: 400; color: var(--mut); }
+html[data-layout="studio"] .studio-header .nav { display: flex; order: 0; flex: none; flex-wrap: nowrap; gap: 2px; padding: 3px; border: 0; border-radius: 999px; background: var(--card); box-shadow: none; }
+html[data-layout="studio"] .studio-header .nav button { height: 38px; min-height: 0; padding: 0 16px; border: 0; background: transparent; color: var(--txt); font-size: 14px; font-weight: 500; }
+html[data-layout="studio"] .studio-header .nav button:hover:not(:disabled, .on) { background: var(--field); }
+html[data-layout="studio"] .studio-header .nav button.on { background: var(--ton); color: var(--on-ton); font-weight: 600; }
+html[data-layout="studio"] .studio-header .nav button i { display: none; }
+html[data-layout="studio"] .studio-header .nav button em { padding: 0; margin-left: 6px; border: 0; background: transparent; color: inherit; opacity: .75; font-size: 12px; font-variant-numeric: tabular-nums; }
+html[data-layout="studio"] .studio-header #saveInd { max-width: 150px; font-size: 12.5px; color: var(--mut); }
+html[data-layout="studio"] .studio-header :is(#btnEditorCommands, #btnStudioModels, #btnStudioExport, #btnWorkspaceSettings) { display: inline-flex; align-items: center; min-height: 42px; padding: 0 18px; border: 0; font-size: 14px; color: var(--txt); }
+html[data-layout="studio"] .studio-header #btnEditorCommands { background: transparent; }
+html[data-layout="studio"] .studio-header :is(#btnEditorCommands, #btnWorkspaceSettings):is(:hover, [aria-expanded="true"]), html[data-layout="studio"] #workspaceSettings[open] > summary { background: var(--field); }
+html[data-layout="studio"] .studio-header #btnStudioModels { background: var(--ton); color: var(--on-ton); }
+html[data-layout="studio"] .studio-header #btnStudioExport { background: var(--acc); color: var(--acc-txt); }
+html[data-layout="studio"] .studio-header #btnWorkspaceSettings { width: 42px; padding: 0; justify-content: center; background: transparent; font-size: 18px; font-weight: 700; }
+
+/* Menus: full-width rows, opened from their button. */
+html[data-layout="studio"] :is(.workspace-menu, .lines-menu, .stage-more, .sound-menu, .view-menu, .word-menu) > .pop { position: absolute; left: auto; right: 0; display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: max-content; min-width: 230px; max-width: min(360px, calc(100vw - 24px)); max-height: min(520px, calc(100dvh - 90px)); overflow: auto; padding: 8px; border-radius: 20px; box-shadow: 0 12px 36px #0005; color: var(--txt); font-size: 13.5px; z-index: 40; }
+html[data-layout="studio"] details.menu:not([open]) > .pop { display: none !important; }
+html[data-layout="studio"] :is(.workspace-menu, .lines-menu, .stage-more, .word-menu) > .pop button:not(.project-mode button, .grp button) { width: 100%; min-height: 36px; padding: 6px 14px; border-radius: 14px; background: transparent; text-align: left; font-size: 13.5px; white-space: nowrap; }
+html[data-layout="studio"] :is(.workspace-menu, .lines-menu, .stage-more, .word-menu) > .pop button:not(.project-mode button, .grp button):hover:not(:disabled) { background: var(--field); }
+html[data-layout="studio"] :is(.workspace-menu, .lines-menu, .sound-menu, .view-menu) > .pop small { padding: 8px 14px 2px; font-size: 12.5px; color: var(--mut); }
+html[data-layout="studio"] :is(.stage-more, .lines-menu, .sound-menu, .view-menu, .word-menu) > summary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-layout="studio"] :is(.workspace-menu, .lines-menu, .stage-more, .sound-menu, .view-menu, .word-menu)[open] > .pop { transform-origin: top right; transition: opacity .16s cubic-bezier(.23, 1, .32, 1), scale .16s cubic-bezier(.23, 1, .32, 1); @starting-style { opacity: 0; scale: .96; } }
+  html[data-layout="studio"] details.menu.up[open] > .pop { transform-origin: bottom right; }
+}
+
+/* Tools: one panel under its button. */
+html[data-layout="studio"] .studio-header .editor-toolbar { position: static; z-index: auto; flex: none; padding: 0; }
+html[data-layout="studio"] .editor-tools-panel { top: calc(100% + 2px); left: auto; right: 12px; width: min(760px, calc(100vw - 24px)); padding: 10px; border-radius: 24px; box-shadow: 0 12px 36px #0005; z-index: 1; }
+html[data-layout="studio"] #editorToolbar .editor-quickbar { flex-wrap: wrap; padding: 4px; gap: 6px; }
+html[data-layout="studio"] #editorToolbar .editor-quickbar :is(button, .menu > summary) { min-height: 36px; padding: 6px 14px; background: var(--field); }
+html[data-layout="studio"] #editorToolbar .editor-quickbar .tseg { margin: 0; background: var(--field); }
+html[data-layout="studio"] #editorToolbar .editor-quickbar .tseg button { min-height: 30px; background: transparent; }
+html[data-layout="studio"] #editorToolbar .editor-quickbar .tseg button.on { background: var(--ton); }
+html[data-layout="studio"] #editorToolbar .quick-divider { display: none; }
+html[data-layout="studio"] .workspace-menu > .pop { z-index: 2; }
+
+/* Lines: heading, language, search and one menu in a row; the rest is text. */
+html[data-layout="studio"] main.graphite-workspace > .col:first-child { padding-top: 0; }
+html[data-layout="studio"] main.graphite-workspace .compact-lines { display: grid; grid-template: auto minmax(0, 1fr) / auto auto minmax(70px, 1fr) auto; column-gap: 8px; align-items: center; padding: 0; }
+html[data-layout="studio"] main.graphite-workspace .compact-lines > h2 { margin: 0 4px 0 22px; }
+html[data-layout="studio"] main.graphite-workspace .compact-lines > h2 small { display: none; }
+html[data-layout="studio"] .compact-lines > .list-language { margin: 12px 0 8px; padding: 3px; }
+html[data-layout="studio"] .compact-lines > .list-language button { min-height: 32px; padding: 0 12px; }
+html[data-layout="studio"] .compact-lines > .line-search { margin: 12px 0 8px; }
+html[data-layout="studio"] .compact-lines .line-search input { height: 38px; padding: 0 16px; }
+html[data-layout="studio"] .compact-lines > .lines-menu { margin: 12px 12px 8px 0; }
+html[data-layout="studio"] .lines-menu > summary { width: 38px; height: 38px; padding: 0; background: var(--ton); color: var(--on-ton); }
+html[data-layout="studio"] .lines-menu .compact-tools { display: flex; flex-direction: column; gap: 2px; margin: 0; }
+html[data-layout="studio"] .lines-menu .hint { max-width: 300px; margin: 4px 0; padding: 0 14px; }
+html[data-layout="studio"] .lines-menu .graphite-structure { display: flex; flex-direction: column; }
+html[data-layout="studio"] .lines-menu .graphite-section { margin: 0; justify-content: space-between; }
+html[data-layout="studio"] main.graphite-workspace .compact-lines > .lines { grid-column: 1 / -1; align-self: stretch; margin: 0; padding: 0 10px 10px; gap: 0; }
+html[data-layout="studio"] main.graphite-workspace .ln.compact-line { grid-template-columns: 66px minmax(0, 1fr) 26px; padding: 8px 12px; border-radius: 16px; align-items: start; }
+html[data-layout="studio"] .compact-line .compact-text { line-height: 1.4; }
+html[data-layout="studio"] .compact-line .compact-translation { line-height: 1.4; }
+html[data-layout="studio"] .compact-line > .txt > .addbg { display: none; }
+html[data-layout="studio"] main.graphite-workspace .ln.compact-line .compact-edit-back { opacity: 0; }
+html[data-layout="studio"] main.graphite-workspace .ln.compact-line:is(:hover, :focus-within, .selected) .compact-edit-back { opacity: 1; }
+
+/* Preview: the lyrics, one status line, one row of actions. */
+html[data-layout="studio"] .stage-preview-label { padding: 18px 70px 4px 24px; }
+html[data-layout="studio"] .stage .stset > summary.sbtn { width: 40px; height: 40px; padding: 0; justify-content: center; }
+html[data-layout="studio"] .stage .stset > summary.sbtn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+html[data-layout="studio"] .stage-context-actions { justify-content: flex-start; flex-wrap: nowrap; min-height: 0; padding: 6px 14px 14px; }
+html[data-layout="studio"] body:not(.preview-inline-drafting) .stage-context-actions .agent-picker { margin-right: auto; }
+html[data-layout="studio"] .stage-context-actions .agent-picker > small { display: none; }
+html[data-layout="studio"] .stage-context-actions :is(button, .stage-more > summary) { min-height: 38px; font-size: 13px; white-space: nowrap; }
+html[data-layout="studio"] .stage-context-actions .agent-picker button { min-height: 32px; min-width: 38px; }
+html[data-layout="studio"] .stage-more > summary { width: 38px; padding: 0; font-size: 17px; font-weight: 700; }
+
+/* Timeline: player with the song map, tracks, the selected word. */
+html[data-layout="studio"] .montage-dock { padding: 0 14px 10px; }
+html[data-layout="studio"] .montage-dock > .player { flex-wrap: nowrap; gap: 10px; padding: 10px 0 8px; }
+html[data-layout="studio"] :is(.stage, .montage-dock) .player { flex-wrap: nowrap; }
+html[data-layout="studio"] :is(.stage, .montage-dock) .player .time { font-size: 13.5px; color: var(--mut); white-space: nowrap; }
+html[data-layout="studio"] .song-map { position: relative; flex: 1 1 100px !important; min-width: 100px; display: flex; align-items: center; }
+html[data-layout="studio"] :is(.stage, .montage-dock) .player .song-map #seek { flex: 1; width: 100%; min-width: 0; }
+html[data-layout="studio"] .song-map.mapped { height: 42px; }
+html[data-layout="studio"] .song-map.mapped #mini { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 12px; background: var(--bg); }
+html[data-layout="studio"] .montage-dock .player .song-map.mapped #seek { height: 42px; }
+html[data-layout="studio"] .montage-dock .player .song-map.mapped #seek::before, html[data-layout="studio"] .montage-dock .player .song-map.mapped #seek::after { display: none; }
+html[data-layout="studio"] .montage-dock .player .song-map.mapped #seek::-webkit-slider-thumb { width: 3px; height: 42px; border-radius: 2px; background: var(--err); }
+html[data-layout="studio"] .montage-dock .player .song-map.mapped #seek::-moz-range-thumb { width: 3px; height: 42px; border-radius: 2px; background: var(--err); }
+html[data-layout="studio"] .player .timeline-tools { display: flex; flex: none; flex-wrap: nowrap; overflow: visible; align-items: center; gap: 4px; min-height: 0; padding: 0; }
+html[data-layout="studio"] .player .timeline-tools > .tseg { margin-right: 4px; }
+html[data-layout="studio"] .player .timeline-tools .tseg button { min-height: 32px; padding: 0 12px; }
+html[data-layout="studio"] .player .timeline-tools :is(.ic, .timeline-follow, .view-menu > summary), html[data-layout="studio"] .player .sound-menu > summary { min-height: 38px; min-width: 38px; margin: 0; padding: 0 12px; border: 0; background: transparent; font-size: 13.5px; }
+html[data-layout="studio"] .player .timeline-tools .ic { padding: 0; display: grid; place-items: center; }
+html[data-layout="studio"] .player .timeline-tools :is(.ic, .timeline-follow, .view-menu > summary):hover, html[data-layout="studio"] .player .sound-menu > summary:hover { background: var(--field); }
+html[data-layout="studio"] .player .timeline-tools .timeline-follow[aria-pressed="true"] { background: var(--ton); color: var(--on-ton); }
+html[data-layout="studio"] :is(.sound-menu, .view-menu) > .pop { gap: 8px; min-width: 300px; padding: 14px; }
+html[data-layout="studio"] :is(.sound-menu, .view-menu) > .pop small { padding: 0; }
+html[data-layout="studio"] :is(.sound-menu, .view-menu) > .pop > label:not(.btn) { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13.5px; }
+html[data-layout="studio"] :is(.sound-menu, .view-menu) > .pop input[type="range"] { flex: 1; min-width: 120px; }
+html[data-layout="studio"] .sound-menu .player-volume { max-width: none; display: flex; align-items: center; gap: 10px; }
+html[data-layout="studio"] .sound-menu :is(.voffb, label.btn) { justify-content: center; text-align: center; min-height: 36px; }
+html[data-layout="studio"] .view-menu :is(.timeline-views, .wave-source, .timeline-navigation) { display: flex; gap: 2px; margin: 0; padding: 3px; border-radius: 999px; background: var(--field); }
+html[data-layout="studio"] .view-menu :is(.timeline-views, .wave-source, .timeline-navigation) button { flex: 1; min-height: 32px; border: 0; background: transparent; }
+html[data-layout="studio"] .view-menu :is(.timeline-views, .wave-source) button[aria-pressed="true"] { background: var(--ton); color: var(--on-ton); }
+html[data-layout="studio"] .view-menu #timelineLines { min-height: 36px; }
+html[data-layout="studio"] .view-menu #timelineLines[aria-pressed="false"] { background: var(--field); }
+html[data-layout="studio"] .view-menu .timeline-position { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; min-height: 0; }
+html[data-layout="studio"] .view-menu .timeline-position small { grid-column: 1 / -1; }
+html[data-layout="studio"] { --trackHeaderW: 84px; }
+html[data-layout="studio"] .montage-dock .timeline-surface { overflow: hidden; }
+html[data-layout="studio"] .montage-dock .timeline-ruler > span { visibility: hidden; }
+html[data-layout="studio"] .montage-dock .lane-heading b { font-size: 13px; }
+html[data-layout="studio"] .montage-dock .lane-heading small { display: none; }
+html[data-layout="studio"] #timelineSelection { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; height: auto; min-height: 48px; padding: 8px 0 0; }
+html[data-layout="studio"] #timelineSelection .timeline-selected { flex: 1 1 0; display: flex; align-items: baseline; gap: 10px; min-width: 90px; padding-left: 8px; }
+html[data-layout="studio"] .timeline-selected b { font-size: 16px; font-weight: 600; flex: 0 1 auto; min-width: 50px; }
+html[data-layout="studio"] #timelineSelection .timeline-selected > span, html[data-layout="studio"] #timelineSelection #wordInfo { font-size: 13px; color: var(--mut); }
+html[data-layout="studio"] #timelineSelection .timeline-context-actions { flex: none; order: 1; }
+html[data-layout="studio"] #timelineSelection .timeline-word-actions { flex: none; order: 2; }
+html[data-layout="studio"] #dock .word-menu { position: relative; }
+html[data-layout="studio"] #dock #wordBar { flex-wrap: nowrap; gap: 6px; }
+html[data-layout="studio"] #dock #wordBar :is(.grp > button, summary), html[data-layout="studio"] #timelineSelection .timeline-word-actions button { min-height: 38px; padding: 0 14px; font-size: 13.5px; }
+html[data-layout="studio"] #dock #wordBar .grp > .ic, html[data-layout="studio"] #dock #wordBar > .menu > summary, html[data-layout="studio"] #dock #wordBar .grp > .menu > summary { background: transparent; }
+html[data-layout="studio"] #dock #wordBar .grp > .ic { min-width: 38px; padding: 0 8px; }
+html[data-layout="studio"] #dock #wordBar :is(.grp > .ic, summary):hover { background: var(--field); }
+
+html[data-layout="studio"] .compact-line .compact-time { display: flex; flex-direction: row; align-items: center; gap: 8px; min-height: 24px; }
+html[data-layout="studio"] .compact-line .compact-time .t { font-size: 13px; }
+html[data-layout="studio"] .compact-line .line-check:not(:checked) { opacity: .45; }
+html[data-layout="studio"] .compact-line:is(:hover, :focus-within, .selected) .line-check { opacity: 1; }
+html[data-layout="studio"] .compact-line .compact-section { margin: 0; }
+html[data-layout="studio"] .compact-line .bgrow { margin: 0; padding-block: 0; }
+/* The list scrolls inside its card, so the card itself may let its menu out over the timeline. */
+html[data-layout="studio"] body main.graphite-workspace, html[data-layout="studio"] main.graphite-workspace > .col:first-child, html[data-layout="studio"] main.graphite-workspace .compact-lines { overflow: visible; }
+html[data-layout="studio"] main.graphite-workspace:has(.lines-menu[open], .stage .stset[open]) { z-index: 30; }
+html[data-layout="studio"] #dock .sound-menu .player-volume #vol { flex: 1; width: auto; }
+html[data-layout="studio"] .editor-tools-panel { max-height: calc(100dvh - 90px); }
+html[data-layout="studio"] .editor-tools-panel .review-bar { display: flex; align-items: center; gap: 10px; padding: 6px 10px; }
+html[data-layout="studio"] .editor-tools-panel #syncLines { max-height: 130px; overflow: auto; padding: 4px 10px; }
+
+@media (max-width: 1380px) {
+  html[data-layout="studio"] .studio-header #saveInd:not(.err, .warn, .bad) { display: none; }
+  html[data-layout="studio"] header.studio-header h1.studio-track { max-width: 130px; }
+  html[data-layout="studio"] .studio-header :is(#btnEditorCommands, #btnStudioModels, #btnStudioExport) { padding: 0 14px; }
+  html[data-layout="studio"] .studio-header .nav button { padding: 0 12px; }
+}
+@media (max-width: 1100px) {
+  html[data-layout="studio"] header.studio-header { gap: 4px; padding-left: 14px; }
+  html[data-layout="studio"] header.studio-header h1.studio-track { max-width: 100px; margin-right: 4px; }
+  html[data-layout="studio"] .studio-header .nav em { display: none; }
+  html[data-layout="studio"] .studio-header .nav button { padding: 0 9px; font-size: 13px; }
+  html[data-layout="studio"] .studio-header :is(#btnEditorCommands, #btnStudioModels, #btnStudioExport) { padding: 0 10px; font-size: 13px; }
+  html[data-layout="studio"] :is(.stage, .montage-dock) .player, html[data-layout="studio"] .stage-context-actions { flex-wrap: wrap; }
+  html[data-layout="studio"] #timelineSelection .timeline-selected > span { display: none; }
+  html[data-layout="studio"] #timelineSelection button { white-space: nowrap; }
+  html[data-layout="studio"] main.graphite-workspace .compact-lines { grid-template-columns: 0 auto minmax(0, 1fr) auto; }
+  html[data-layout="studio"] main.graphite-workspace .compact-lines > h2 { width: 0; margin: 0; overflow: hidden; white-space: nowrap; }
+  html[data-layout="studio"] #timelineSelection { gap: 4px; }
+  html[data-layout="studio"] #dock #wordBar :is(.grp > button, summary), html[data-layout="studio"] #timelineSelection .timeline-word-actions button { padding: 0 9px; font-size: 12.5px; }
+}
+html[data-layout="studio"] .compact-line .bgrow { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
+html[data-layout="studio"] .compact-line .bgrow .compact-back { flex: 0 1 auto; width: auto; color: var(--acc2); }
+html[data-layout="studio"] .compact-line .bgrow > small { display: none; }
+html[data-layout="studio"] .compact-line .bgrow .compact-edit-back { flex: none; padding-block: 0; }
+html[data-layout="studio"] .compact-line :is(.compact-text, .compact-translation) { min-height: 0; padding-block: 1px; }
+
+/* Progress and syllable forms: a row of cards between the header and the panes. */
+html[data-layout="studio"] .editor-activity { display: grid; padding: 0 var(--gap); }
+html[data-layout="studio"] .editor-activity[hidden] { display: none; }
+html[data-layout="studio"] .editor-activity > * { margin: 0 0 var(--gap); }
+html[data-layout="studio"] .editor-activity > :not(.runbar) { border: 0; border-radius: 24px; background: var(--card); }
+html[data-layout="studio"] .editor-activity > .syllable-review { padding: 14px 22px; }
+html[data-layout="studio"] .editor-activity > .syllable-review { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 14px; align-items: center; }
+html[data-layout="studio"] .editor-activity > .syllable-review > * { margin: 0; }
+html[data-layout="studio"] .editor-activity > .syllable-review > :is(.row:first-child, .hint, .status) { grid-column: 1 / -1; }
+html[data-layout="studio"] .editor-activity > .syllable-review > .hint { order: 1; font-size: 12px; line-height: 1.4; }
+html[data-layout="studio"] .editor-activity > .syllable-review > label:not(:has(textarea)) { max-width: 230px; }
+html[data-layout="studio"] .editor-activity > .syllable-review textarea { height: 42px; min-height: 42px; padding: 8px 16px; resize: none; }

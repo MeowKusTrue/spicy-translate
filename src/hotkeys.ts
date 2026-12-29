@@ -134,8 +134,9 @@ export function installHotkeys() {
   document.addEventListener('keydown', e => {
     if (e.code !== 'Escape') return;
     if (S.help || S.metaEd) { S.help = S.metaEd = false; emit(); }
+    const menu = [...document.querySelectorAll<HTMLDetailsElement>('details.menu[open],details.compact-menu[open]')].at(-1);
+    if (menu) { menu.open = false; menu.querySelector<HTMLElement>(':scope > summary')?.focus(); e.preventDefault(); updateKbd(); return; }
     if (W.multi.length || S.picked.size) { W.multi = []; S.picked.clear(); emit(); drawWave(); }
-    document.querySelectorAll<HTMLDetailsElement>('details.menu[open],details.compact-menu[open]').forEach(d => d.open = false);
     blurActive(); updateKbd();
   });
   // buttons/sliders shouldn't swallow Space/arrows after a click

@@ -27,26 +27,25 @@ export function GraphiteNavigation() {
     document.getElementById('ln' + i)?.scrollIntoView({ block: 'nearest' });
   };
   return <nav className="graphite-structure" aria-label="Структура песни">
-    <h2>Структура песни</h2>
+    <small>Перейти к части</small>
     <div className="graphite-section-list">{sections.map(({ i, label }, k) => <button
       key={i} className="graphite-section" aria-current={k === active ? 'location' : undefined}
       disabled={!!S.editDraft || PREVIEW_EDIT.active} title={label} onClick={() => jump(i)}>
       <span>{label}</span><time>{mmss(S.lines[i].t)}</time>
     </button>)}</div>
-    <div className="graphite-track-summary"><b>{S.meta.artist || 'Текущий проект'}</b>
-      <span>{S.lines.length} строк · {S.meta.mode === 'original' ? 'Оригинал' : S.meta.mode === 'translation' ? 'Перевод' : 'Два языка'}</span>
-      <span>{S.hasAudio ? 'Аудио загружено' : 'Аудио не загружено'}</span>
-      <p>Выбери строку в тексте.<br />Слова и время — на таймлайне.</p>
-    </div>
   </nav>;
 }
 
-export function StudioIcon({ kind }: { kind: 'wave' | 'undo' | 'redo' | 'search' }) {
+export function StudioIcon({ kind }: { kind: 'volume' | 'undo' | 'redo' | 'plus' | 'minus' | 'prev' | 'next' | 'settings' }) {
   const paths = {
-    wave: 'M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4',
+    volume: 'M4 9v6h4l5 4V5L8 9zM16.500 8.500a5 5 0 0 1 0 7M19 6a8.500 8.500 0 0 1 0 12',
     undo: 'M8 4 3 9l5 5M3 9h11a6 6 0 0 1 0 12',
     redo: 'm16 4 5 5-5 5m5-5H10a6 6 0 0 0 0 12',
-    search: 'm16 16 5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
+    plus: 'M12 5v14M5 12h14',
+    minus: 'M5 12h14',
+    prev: 'm14 6-6 6 6 6',
+    next: 'm10 6 6 6-6 6',
+    settings: 'M4 7h9M19 7h1M4 17h1M11 17h9M13 7a3 3 0 1 0 6 0 3 3 0 1 0-6 0M5 17a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
   };
-  return <svg className="studio-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[kind]} /></svg>;
+  return <svg className="studio-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[kind]} /></svg>;
 }

@@ -55,7 +55,7 @@ test('first timeline click saves the inline draft with its pipes',async({page,re
 });
 
 test('creating an empty backing never hides or erases the lead',async({page,request})=>{
- await page.locator('#ln1 .t').click();await page.locator('#segBg').click();await page.locator('#btnStageEditText').click();
+ await page.locator('#ln1 .t').click();await page.locator('.back-heading').click();await page.locator('#btnStageEditText').click();
  const input=page.locator('#previewEditText');await expect(page.locator('#pl1>.w')).toHaveCount(2);
  await input.fill('э|хо');await input.press('Enter');
  await expect.poll(async()=>(await(await request.get('/api/project')).json()).project.lines[1].bg?.text).toBe('э|хо');

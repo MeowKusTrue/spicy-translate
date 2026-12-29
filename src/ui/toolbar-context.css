@@ -63,7 +63,7 @@
 #dock #wordBar summary { min-height: 28px; padding: 3px 7px; font-size: 11px; }
 #dock #wordBar .mk { gap: 5px; }
 #dock #wordBar .mk kbd { width: 20px; height: 20px; border-radius: 4px; font-size: 11px; }
-#dock #wordBar .pop {
+html:not([data-layout="studio"]) #dock #wordBar .pop {
   position: fixed;
   left: 20px;
   right: auto;
@@ -78,5 +78,5 @@
 @media (max-width: 1279px) {
   #editorToolbar .editor-quickbar { padding: 5px 8px; gap: 3px; }
   #editorToolbar .editor-quickbar > .tseg { margin-left: 0; }
-  #editorToolbar .timing-paste-pop { position: fixed; left: 16px; top: 150px; }
+  html:not([data-layout="studio"]) #editorToolbar .timing-paste-pop { position: fixed; left: 16px; top: 150px; }
 }

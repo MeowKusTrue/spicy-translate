@@ -31,58 +31,7 @@ html[data-layout="studio"] header.studio-header {
   border-bottom: 1px solid var(--line);
   backdrop-filter: none;
 }
-html[data-layout="studio"] header.studio-header .logo {
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
-  background: var(--acc);
-  color: var(--acc-txt);
-  font-size: 15px;
-}
-html[data-layout="studio"] header.studio-header h1 { font-size: 14px; }
 html[data-layout="studio"] .studio-track { max-width: 240px; padding-left: 14px; }
-html[data-layout="studio"] .studio-layout-toggle,
-html[data-layout="studio"] .studio-projects-button {
-  min-height: 30px;
-  padding: 5px 9px;
-  font-size: 12px;
-  background: var(--field);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-}
-html[data-layout="studio"] .studio-layout-toggle[aria-pressed="true"] {
-  color: var(--acc);
-  border-color: var(--acc);
-}
-html[data-layout="studio"] .studio-nav {
-  height: var(--studioNavH);
-  min-height: var(--studioNavH);
-  padding: 0 16px;
-  gap: 10px;
-  flex-wrap: nowrap;
-  overflow: visible;
-  background: var(--bg);
-  border-bottom: 1px solid var(--line);
-}
-html[data-layout="studio"] .studio-nav .nav {
-  min-width: 0;
-  flex: 1 1 auto;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  background: transparent;
-}
-html[data-layout="studio"] .studio-nav .nav button {
-  height: var(--studioNavH);
-  padding: 8px 12px;
-  flex: none;
-  font-size: 12px;
-}
-html[data-layout="studio"] .studio-nav .nav button.on {
-  color: var(--txt);
-  border-bottom-color: var(--acc);
-  background: transparent;
-}
-html[data-layout="studio"] .studio-mode { display: flex; flex: none; gap: 8px; }
 html[data-layout="studio"] .workspace-menu { position: relative; flex: none; }
 html[data-layout="studio"] .workspace-menu > summary {
   cursor: pointer;
@@ -201,7 +150,7 @@ html[data-layout="studio"] .stage-context-actions {
   padding: 5px 18px 8px;
 }
 html[data-layout="studio"] .stage-context-actions button { min-height: 28px; padding: 4px 8px; font-size: 11px; }
-html[data-layout="studio"] .stage .player {
+html[data-layout="studio"] :is(.stage, .montage-dock) .player {
   flex: none;
   flex-wrap: nowrap;
   gap: 9px;
@@ -210,8 +159,8 @@ html[data-layout="studio"] .stage .player {
   background: var(--bg);
   backdrop-filter: none;
 }
-html[data-layout="studio"] .stage .player #seek { min-width: 60px; width: 0; }
-html[data-layout="studio"] .stage .player .voffb { display: inline-flex; }
+html[data-layout="studio"] :is(.stage, .montage-dock) .player #seek { min-width: 60px; width: 0; }
+html[data-layout="studio"] :is(.stage, .montage-dock) .player .voffb { display: inline-flex; }
 html[data-layout="studio"] .player-volume { max-width: 145px; }
 html[data-layout="studio"] .player-volume #vol { width: 64px; }
 
@@ -259,7 +208,6 @@ html[data-layout="studio"] .montage-dock .timeline-tools {
 html[data-layout="studio"] .montage-dock .review-bar { min-height: 26px; padding: 0; flex-wrap: nowrap; overflow-x: auto; }
 html[data-layout="studio"] .montage-dock .editor-workspace { min-height: 0; overflow: hidden; }
 html[data-layout="studio"] .montage-dock .timeline-surface { min-height: 0; min-width: 0; overflow: auto; }
-html[data-layout="studio"] .montage-dock .timeline-overview { height: 22px; }
 html[data-layout="studio"] .montage-dock .timeline-tracks { min-height: 72px; }
 html[data-layout="studio"] .montage-dock .timeline-position { min-height: 23px; }
 html[data-layout="studio"] .montage-dock .sync-lines { min-height: 28px; max-height: 28px; flex: none; }
@@ -289,17 +237,12 @@ html[data-layout="studio"] :is(button, summary, input, select, textarea, [tabind
 @media (max-width: 1280px) {
   html[data-layout="studio"] header.studio-header { gap: 7px; padding: 0 12px; }
   html[data-layout="studio"] .studio-track { max-width: 170px; }
-  html[data-layout="studio"] .studio-nav { padding: 0 12px; gap: 7px; }
-  html[data-layout="studio"] .studio-nav .nav button { padding: 8px 9px; }
-  html[data-layout="studio"] .studio-mode > small { display: none; }
-  html[data-layout="studio"] .stage .player { flex-wrap: wrap; }
-  html[data-layout="studio"] .stage .player #seek { flex: 1 1 150px; }
+  html[data-layout="studio"] :is(.stage, .montage-dock) .player { flex-wrap: wrap; }
+  html[data-layout="studio"] :is(.stage, .montage-dock) .player #seek { flex: 1 1 150px; }
 }
 
 @media (max-width: 900px) {
   html[data-layout="studio"] { --studioListW: clamp(180px, var(--studioLinesWidth, 250px), min(600px, 48vw)); }
-  html[data-layout="studio"] .studio-nav { gap: 5px; }
-  html[data-layout="studio"] .studio-mode { display: flex; }
   html[data-layout="studio"] .project-mode button { padding: 4px 6px; }
   html[data-layout="studio"] .studio-header .studio-undo { display: inline-flex; }
   html[data-layout="studio"] .montage-dock .editor-workspace > .word-inspector { width: 235px; }
@@ -311,8 +254,6 @@ html[data-layout="studio"] :is(button, summary, input, select, textarea, [tabind
   html[data-layout="studio"],
   html[data-layout="studio"] body { height: auto; overflow: auto; }
   html[data-layout="studio"] header.studio-header { overflow-x: auto; }
-  html[data-layout="studio"] .studio-nav { overflow-x: auto; }
-  html[data-layout="studio"] .studio-nav .nav { flex: none; }
   html[data-layout="studio"] .workspace-menu > .pop { position: fixed; top: var(--studioChromeH); right: 12px; }
   html[data-layout="studio"] main,
   html[data-layout="studio"] main.page-sync,
@@ -336,7 +277,6 @@ html[data-layout="studio"] :is(button, summary, input, select, textarea, [tabind
 }
 
 html[data-layout="studio"] .stage-preview-label { padding: 3px 18px 7px; }
-html[data-layout="studio"] .studio-header #btnPalette { display: none; }
 html[data-layout="studio"] body.preview-drafting .stage-context-actions,
 html[data-layout="studio"] body.preview-drafting .stage-preview-label { display: none; }
 html[data-layout="studio"] main:not(.page-sync) { grid-template-columns: minmax(360px, 42%) minmax(0, 1fr); }
@@ -356,8 +296,6 @@ html[data-layout="studio"] .editor-toolbar { z-index: 35; }
 html[data-layout="studio"] .editor-tools-panel { position: absolute; top: 100%; left: 12px; right: 12px; max-height: min(420px, calc(100dvh - 160px)); overflow: auto; background: var(--pop); border: 1px solid var(--line); border-radius: 0 0 12px 12px; box-shadow: 0 16px 32px #0005; }
 html[data-layout="studio"] .editor-tools-panel[hidden] { display: none; }
 html[data-layout="studio"] .editor-tools-panel .editor-commands { max-height: none; overflow: visible; }
-html[data-layout="studio"]:not([data-editor-tools="open"]) .montage-dock .review-bar,
-html[data-layout="studio"]:not([data-editor-tools="open"]) .montage-dock #syncLines { display: none; }
 /* Keep original per-singer alignment; editing must not recenter the lyrics. */
 html[data-layout="studio"] .preview-inline-text { display: inline; font: inherit; letter-spacing: inherit; line-height: inherit; color: var(--txt); -webkit-text-fill-color: var(--txt); background: transparent; border: 0; padding: 0; margin: 0; outline: none; white-space: pre-wrap; overflow-wrap: anywhere; caret-color: var(--acc); user-select: text; -webkit-user-select: text; }
 html[data-layout="studio"] .preview-inline-host { position: relative; filter: none !important; --blur: 0px !important; opacity: 1 !important; }

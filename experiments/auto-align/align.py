@@ -78,6 +78,7 @@ def consensus_windows(maps, count):
 SR = 16000
 FREE_PEN = 0.5   # per-frame cost of "not this line" at window edges; higher = line spreads wider
 HOLD = 0.3       # s a word is held after its last letter if the next word starts later
+HOLD_W2V = 0.15  # the same for wav2vec2 and MMS: they hear the last letter later (measured, see README)
 MIN_W = 0.05     # s minimal unit length
 SHORT = 0.08     # s: shorter units start earlier, into the previous word's hold
 OUT_PEN = 1.0    # cost per letter frame outside the line's LRC t..end (+-LRC_TOL): keeps chorus lines from sliding
@@ -176,7 +177,7 @@ def viterbi(lp, toks, blank, free_pen=FREE_PEN, bias=None):
     return spans
 
 
-def to_units(us, tok_unit, spans, fdur, t0, t1):
+def to_units(us, tok_unit, spans, fdur, t0, t1, hold=HOLD):
     """token spans -> [(a, b)] per unit; units without letters are put between neighbours"""
     n = len(us)
     # Output is millisecond-rounded: reserve a positive representable slot per unit.
@@ -203,9 +204,9 @@ def to_units(us, tok_unit, spans, fdur, t0, t1):
         for m in range(k): a[i + m] = lo + m * step; rb[i + m] = a[i + m] + step
         i = j
     out = []
-    for i in range(n):  # held till the next word (at most HOLD), never overlapping
+    for i in range(n):  # held till the next word (at most hold), never overlapping
         ai = max(a[i], out[-1][1]) if out else a[i]
-        b = rb[i] + HOLD
+        b = rb[i] + hold
         if i + 1 < n: b = min(b, max(a[i + 1], rb[i]))
         ceiling = t1 - (n - i - 1) * min_w
         b = min(b, ceiling)
@@ -461,7 +462,7 @@ class Aligner:
             model = self.m['mms' if self.kind == 'mms' else lang][1]
             with torch.no_grad():
                 lp = torch.log_softmax(model(x).logits[0].float(), -1).cpu().numpy()
-        return self.spans(lp, ids, owner, us, proc.tokenizer.pad_token_id, s0, s1, core)
+        return self.spans(lp, ids, owner, us, proc.tokenizer.pad_token_id, s0, s1, core, HOLD_W2V)
 
     def align_song(self, audio, t0, t1, text, core=None):
         import song
@@ -493,14 +494,14 @@ class Aligner:
         return best
 
     @staticmethod
-    def spans(lp, ids, owner, us, blank, s0, s1, core):
+    def spans(lp, ids, owner, us, blank, s0, s1, core, hold=HOLD):
         fdur = (s1 - s0) / SR / len(lp)
         bias = None
         if core:
             ft = s0 / SR + np.arange(len(lp)) * fdur
             bias = np.where((ft < core[0] - LRC_TOL) | (ft > core[1] + LRC_TOL), -OUT_PEN, 0.0)
         spans = viterbi(lp, ids, blank, bias=bias)
-        got = spans and to_units(us, owner, spans, fdur, s0 / SR, s1 / SR)
+        got = spans and to_units(us, owner, spans, fdur, s0 / SR, s1 / SR, hold)
         if not got: return got
         # how sure the model is of each word: mean probability of its letters on the frames it got (no letters: unknown)
         conf = [[] for _ in us]

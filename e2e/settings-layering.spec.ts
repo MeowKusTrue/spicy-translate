@@ -70,7 +70,7 @@ for (const layout of ['studio', 'classic']) for (const width of [1280, 1440]) {
     await page.setViewportSize({ width, height: 900 }); await page.goto('/'); await page.locator('#nav-sync').click();
     await page.locator('#ln0 .t').click();
     const workspace = page.locator('#workspaceSettings'), workspaceButton = page.locator('#btnWorkspaceSettings');
-    await expect(workspaceButton).toContainText('Настройки');
+    if (layout === 'studio') await expect(workspaceButton).toHaveAccessibleName('Настройки и проект'); else await expect(workspaceButton).toContainText('Настройки');
     await expect(page.locator('#previewSettings > summary')).toHaveText('Настройки превью…');
     // Keyboard-open keeps the tools panel open, reproducing two overlapping stacking contexts.
     await page.locator('#btnEditorCommands').click();
@@ -79,7 +79,7 @@ for (const layout of ['studio', 'classic']) for (const width of [1280, 1440]) {
     await expect(page.locator('#editorCommands')).toBeVisible();
     const mode = page.locator(layout === 'studio' ? '#workspaceSettings #mode-bilingual' : '.studio-mode #mode-bilingual');
     if (layout === 'studio') {
-      const button = await mode.boundingBox(), toolbar = await page.locator('#editorToolbar').boundingBox();
+      const button = await mode.boundingBox(), toolbar = await page.locator('.editor-tools-panel').boundingBox();
       expect(Math.min(button!.y + button!.height, toolbar!.y + toolbar!.height) - Math.max(button!.y, toolbar!.y)).toBeGreaterThan(0);
       await receivesPointer(mode); await mode.click();
     } else {

@@ -11,6 +11,8 @@ import { editPreview, PREVIEW_EDIT } from '../previewEdit.ts';
 import { buildPreview } from '../preview.ts';
 import { drawWave } from '../waveform/wave.ts';
 import { snap } from '../sync.ts';
+import { workspaceLayout } from './layout.ts';
+import { GraphiteNavigation, StudioIcon } from './GraphiteWorkspace.tsx';
 
 export function editPreviewRow(i: number, layer: Layer) {
   if (PREVIEW_EDIT.active || S.editDraft) return toast('Сначала сохрани или отмени правку.', 'err');
@@ -48,10 +50,17 @@ export function CompactLines() {
   const choose = (i: number, layer: Layer) => { if (blocked()) return; focusLine(i, layer); seekTo(S.lines[i].t); };
   const removeBack = (i: number) => { if (blocked()) return; delBg(i); toast('Бэк удалён. Ctrl+Z — вернуть.', 'ok'); };
   const startBack = (i: number, layer: Layer) => { if (blocked()) return; pause(); focusLine(i, layer); seekTo(S.lines[i].t); setEditing({ i, layer }); };
+  const studio = workspaceLayout() === 'studio';
+  const tools = <div className="row compact-tools"><button className="sm" id="btnAddLine" disabled={!!S.editDraft} onClick={addLineHere}>+ строка</button><button className="sm" id="btnAddBg" disabled={!!S.editDraft} onClick={addBgHere}>+ бэк</button><button className="sm" id="btnParens" disabled={!!S.editDraft} onClick={bracketsToBg}>( ) → бэки</button></div>;
+  const hint = <p className="hint">Двойной клик — правка в просмотре. Enter — сохранить, Esc — отменить. Ctrl / Shift — выбор строк.</p>;
   return <section className="card linescard compact-lines"><h2>Строки <small>{S.lines.length}</small></h2>
-    <div className="row compact-tools"><button className="sm" id="btnAddLine" disabled={!!S.editDraft} onClick={addLineHere}>+ строка</button><button className="sm" id="btnAddBg" disabled={!!S.editDraft} onClick={addBgHere}>+ бэк</button><button className="sm" id="btnParens" disabled={!!S.editDraft} onClick={bracketsToBg}>( ) → бэки</button></div>
+    {!studio && tools}
     <div className="list-language" aria-label="Язык списка">{([['orig', 'Оригинал'], ['tr', 'Перевод'], ['both', 'Оба']] as const).map(([v, label]) => <button className="sm" key={v} aria-pressed={shown === v} onClick={() => { if (!blocked()) { setLanguage(v); localStorage.setItem('studioListLanguage', v); } }}>{label}</button>)}</div>
     <label className="line-search"><input id="lineSearch" type="search" aria-label="Найти строку" placeholder="Найти строку…" disabled={!!S.editDraft} value={query} onChange={e => setQuery(e.target.value)} /></label>
+    {studio && <details className="menu lines-menu" id="linesMenu" onClickCapture={e => { if ((e.target as Element).closest('button')) e.currentTarget.open = false; }}>
+      <summary className="btn sm" aria-label="Добавить строку или перейти к части" title="Добавить строку или перейти к части"><StudioIcon kind="plus" /></summary>
+      <div className="pop">{tools}<GraphiteNavigation />{hint}</div>
+    </details>}
     <div id="lines" className="lines">{S.lines.map((l, i) => {
       if (query && ![l.text, l.tr, l.bg?.text, l.bg?.tr].join(' ').toLowerCase().includes(query.toLowerCase())) return null;
       const main: Layer = shown === 'tr' ? (language === 'follow' ? mainLayerFor(i) : 'tr') : 'orig', back = mkLayer(true, isTr(main));
@@ -65,6 +74,6 @@ export function CompactLines() {
         </div>
         <details className="compact-menu" onClickCapture={e => { if ((e.target as Element).closest("button")) e.currentTarget.open = false; }}><summary aria-label={`Действия со строкой ${i + 1}`}>⋯</summary><div className="compact-pop"><button disabled={!!S.editDraft} onClick={() => editPreviewRow(i, l.text.trim() || !l.bg ? main : back)}>Изменить текст</button><button disabled={!!S.editDraft} onClick={() => startBack(i, back)}>{l.bg ? 'Править бэк' : 'Добавить бэк к строке'}</button>{l.bg && <button disabled={!!S.editDraft} onClick={() => removeBack(i)}>Удалить бэк</button>}<button disabled={!!S.editDraft} onClick={() => addLineAfter(i)}>Добавить после</button><AgentPicker ids={[i]} label="Исполнитель строки" /><button disabled={!!S.editDraft} onClick={() => delLine(i)}>Удалить строку</button></div></details>
       </div>;
-    })}</div><p className="hint">Двойной клик — правка в просмотре. Enter — сохранить, Esc — отменить. Ctrl / Shift — выбор строк.</p>
+    })}</div>{!studio && hint}
   </section>;
 }

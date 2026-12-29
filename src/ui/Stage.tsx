@@ -1,7 +1,7 @@
 import { DraftAgentPicker, AgentPicker } from './AgentPicker.tsx';
 // Right column: Spicy-like preview (content painted by preview.ts into #lyrIn) over the album cover,
-// its settings in the top-right corner, the player at the bottom.
-import { memo, useEffect, type CSSProperties } from 'react';
+// its settings in the top-right corner, the player at the bottom (or above the timeline, see playerInDock).
+import { memo, useEffect, type CSSProperties, type ReactNode } from 'react';
 import { S, emit, ls, setVoff } from '../state.ts';
 import { pause, play, seekTo, setRate, setVolume, playbackSource, hasVoiceAudio, setPlaybackSource } from '../audio.ts';
 import { PV, buildPreview } from '../preview.ts';
@@ -12,6 +12,9 @@ import { clearCover, findCover, restoreCover, setCover } from '../cover.ts';
 import { restoreFolder } from '../folder.ts';
 import { setTheme, theme, type Theme } from '../theme.ts';
 import { workspaceLayout } from './layout.ts';
+import { StudioIcon } from './GraphiteWorkspace.tsx';
+import { W, navigateTimeline, songLen } from '../waveform/wave.ts';
+import { timelineShown } from './Studio.tsx';
 import { cancelPreviewEdit, PREVIEW_EDIT, editPreview, savePreviewEdit } from '../previewEdit.ts';
 import { openSyllableReview } from './SyllableReview.tsx';
 import { inspectorOpen, toggleInspector } from './WordInspector.tsx';
@@ -72,6 +75,47 @@ function Settings() {
   </details>;
 }
 
+/** The studio keeps the player right above the timeline; without a timeline it returns to the preview. */
+export const playerInDock = () => workspaceLayout() === 'studio' && S.dock && timelineShown();
+/** `map` lies under the seek slider, `tools` go beside it: only the timeline has them. */
+export function Player({ map, tools }: { map?: ReactNode; tools?: ReactNode }) {
+  const studio = workspaceLayout() === 'studio';
+  const seek = <input aria-label="Позиция воспроизведения" type="range" id="seek" min="0" max={map ? songLen() : S.duration} step="0.05" defaultValue="0" onChange={e => {
+    const t = parseFloat(e.target.value); seekTo(t);
+    if (map && !W.follow) navigateTimeline(t - (document.getElementById('wave')?.clientWidth || 800) / W.px / 2);
+  }} />;
+  const volume = <div className="player-volume">
+      <button className="ic" id="btnMute" aria-label="Включить или выключить звук" title="Включить или выключить звук" onClick={() => { const v = S.vol; if (v > 0) { preMute = v; setVolume(0); } else setVolume(preMute || 0.3); }}>{S.vol === 0 ? '🔇' : S.vol < 0.4 ? '🔉' : '🔊'}</button>
+      <Slider id="vol" min={0} max={1} step={0.01} value={S.vol} onChange={setVolume} title="Громкость" /><span className="val">{Math.round(S.vol * 100)}%</span>
+    </div>;
+  const source = <label title={hasVoiceAudio() ? 'Источник звука; вид таймлайна не меняется' : 'Только голос доступен после выделения через авто-тайминг'}>Слушать: <select id="playbackSource" aria-label="Слушать" disabled={!S.hasAudio} value={playbackSource()} onChange={e => setPlaybackSource(e.target.value as 'mix' | 'voice')}><option value="mix">весь трек</option><option value="voice" disabled={!hasVoiceAudio()}>только голос</option></select></label>;
+  const offset = <button className={'sm voffb' + (S.voff ? ' on' : '')} title={'Синхронизация текста со звуком, на слух во время проигрывания: текст отстаёт — «=», спешит — «-» (по 20 мс). Клик — сбросить.'} onClick={() => setVoff(0)}>⇆ {S.voff > 0 ? '+' : ''}{S.voff || 0} мс</button>;
+  const file = <label className="btn sm" title="Свой аудиофайл (можно просто перетащить на страницу)">♪ аудио<input type="file" id="fileAudio" accept="audio/*" hidden onChange={e => { const f = e.target.files?.[0]; if (f) loadAudioFile(f); }} /></label>;
+  if (!studio) return <div className="player">
+    <button className="round" id="btnPlay" title="Играть / пауза (Space)" onClick={() => S.playing ? pause() : play()}>{S.playing ? '❚❚' : '▶'}</button>
+    {seek}
+    <div className="time" id="clock">0:00 / 0:00</div>
+    {source}{volume}{offset}{file}
+  </div>;
+  return <div className="player">
+    <button className="round" id="btnPlay" title="Играть / пауза (Space)" onClick={() => S.playing ? pause() : play()}>{S.playing ? '❚❚' : '▶'}</button>
+    <div className="time" id="clock">0:00 / 0:00</div>
+    <div className={'song-map' + (map ? ' mapped' : '')}>{map}{seek}</div>
+    {tools}
+    {!S.hasAudio && file}
+    <details className="menu up sound-menu" id="soundMenu">
+      <summary className="btn sm" aria-label="Звук и скорость" title="Звук и скорость"><StudioIcon kind="volume" />{S.rate !== 1 && `${S.rate}×`}</summary>
+      <div className="pop">
+        <small>Громкость</small>{volume}
+        <label>Скорость <select id="studioPlaybackRate" aria-label="Скорость воспроизведения" value={S.rate} onChange={e => setRate(Number(e.target.value))}>{RATES.map(rate => <option key={rate} value={rate}>{rate}×</option>)}</select></label>
+        {source}
+        <small>Сдвиг текста: клавиши «=» и «-», клик — сбросить</small>{offset}
+        {S.hasAudio && file}
+      </div>
+    </details>
+  </div>;
+}
+
 export function Stage() {
   const key = trackKey();
   useEffect(() => { restoreCover(); restoreFolder(); }, [key]);
@@ -99,24 +143,16 @@ export function Stage() {
     {studio && S.page === 'sync' && <div className="stage-context-actions">
       {PREVIEW_EDIT.active ? <><DraftAgentPicker /><small id="previewInlineHint">Границы | видны · Enter — сохранить · Tab — следующая строка · Esc — отменить</small><button className="sm" id="btnPreviewSave" onClick={savePreviewEdit}>Сохранить</button><button className="sm" id="btnPreviewCancel" onClick={cancelPreviewEdit}>Отмена</button></> : <>
       <AgentPicker ids={S.sel ? [S.sel.i] : []} label="Исполнитель строки" /><button className="sm" id="btnStageEditText" disabled={!S.sel || !!S.editDraft && S.editDraft.owner !== 'preview'} onClick={editSelected}>Править текст</button>
-      <button className="sm" id="btnStageSyllables" disabled={!S.sel || !!S.editDraft} onClick={openSyllableReview}>По слогам</button>
-      <button className="sm" id="btnStageExactTime" disabled={!S.sel || !!S.editDraft} aria-expanded={inspectorOpen()} onClick={toggleInspector}>Точное время</button>
-      <button className="sm" id="btnStageReviewNext" disabled={!reviewCount || !!S.editDraft} onClick={nextPreviewReview}>Следующее для проверки · {reviewCount}</button>
+      <button className="sm" id="btnStageReviewNext" hidden={!reviewCount} disabled={!!S.editDraft} onClick={nextPreviewReview}>Следующее для проверки · {reviewCount}</button>
+      <details className="menu up stage-more" id="stageMore" onClickCapture={e => { if ((e.target as Element).closest('button')) e.currentTarget.open = false; }}>
+        <summary className="btn sm" aria-label="Ещё действия со строкой" title="Ещё действия со строкой">⋯</summary>
+        <div className="pop">
+          <button className="sm" id="btnStageSyllables" disabled={!S.sel || !!S.editDraft} onClick={openSyllableReview}>По слогам</button>
+          <button className="sm" id="btnStageExactTime" disabled={!S.sel || !!S.editDraft} aria-expanded={inspectorOpen()} onClick={toggleInspector}>Точное время</button>
+        </div>
+      </details>
       </>}
     </div>}
-    <div className="player">
-      <button className="round" id="btnPlay" title="Играть / пауза (Space)" onClick={() => S.playing ? pause() : play()}>{S.playing ? '❚❚' : '▶'}</button>
-      <input aria-label="Позиция воспроизведения" type="range" id="seek" min="0" max={S.duration} step="0.05" defaultValue="0" onChange={e => seekTo(parseFloat(e.target.value))} />
-      <div className="time" id="clock">0:00 / 0:00</div>
-      {studio && <select id="studioPlaybackRate" aria-label="Скорость воспроизведения" value={S.rate} onChange={e => setRate(Number(e.target.value))}>{RATES.map(rate => <option key={rate} value={rate}>{rate}×</option>)}</select>}
-      <label title={hasVoiceAudio() ? 'Источник звука; вид таймлайна не меняется' : 'Только голос доступен после выделения через авто-тайминг'}>Слушать: <select id="playbackSource" aria-label="Слушать" disabled={!S.hasAudio} value={playbackSource()} onChange={e => setPlaybackSource(e.target.value as 'mix' | 'voice')}><option value="mix">весь трек</option><option value="voice" disabled={!hasVoiceAudio()}>только голос</option></select></label>
-      <div className="player-volume">
-        <button className="ic" id="btnMute" aria-label="Включить или выключить звук" title="Включить или выключить звук" onClick={() => { const v = S.vol; if (v > 0) { preMute = v; setVolume(0); } else setVolume(preMute || 0.3); }}>{S.vol === 0 ? '🔇' : S.vol < 0.4 ? '🔉' : '🔊'}</button>
-        <Slider id="vol" min={0} max={1} step={0.01} value={S.vol} onChange={setVolume} title="Громкость" /><span className="val">{Math.round(S.vol * 100)}%</span>
-      </div>
-
-      <button className={'sm voffb' + (S.voff ? ' on' : '')} title={'Синхронизация текста со звуком, на слух во время проигрывания: текст отстаёт — «=», спешит — «-» (по 20 мс). Клик — сбросить.'} onClick={() => setVoff(0)}>⇆ {S.voff > 0 ? '+' : ''}{S.voff || 0} мс</button>
-      <label className="btn sm" title="Свой аудиофайл (можно просто перетащить на страницу)">♪ аудио<input type="file" id="fileAudio" accept="audio/*" hidden onChange={e => { const f = e.target.files?.[0]; if (f) loadAudioFile(f); }} /></label>
-    </div>
+    {!playerInDock() && <Player />}
   </div>;
 }

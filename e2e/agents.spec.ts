@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import {openMenu} from './menus.ts';
 test.use({storageState:{cookies:[],origins:[]}});
 const lines = [
  {t:1,end:4,text:'первый голос',tr:'first voice',approved:{orig:true},sync:{orig:[{a:1,b:2},{a:2,b:4}]}},
@@ -27,7 +28,7 @@ test('right-click preserves selected rows, supports all singers, persists and un
 });
 test('right-click on selected words uses every represented row; Escape and outside dismiss without changes',async({page,request})=>{
  const current=async()=>(await(await request.get('/api/project')).json()).project.lines;
- await page.getByRole('button',{name:'Прежний вид',exact:true}).click();
+ await openMenu(page,'project');await page.getByRole('button',{name:'Прежний вид',exact:true}).click();
  await page.locator('#btnEditorCommands').click();
  await page.locator('#syncLines .chip[data-a="1"]').click();await page.locator('#syncLines .chip[data-a="5"]').click({modifiers:['Control']});
  await expect(page.locator('#selectionBar')).toContainText('Выбрано слов: 2');
@@ -60,7 +61,7 @@ test('word-only assignment splits a phrase and parallel translation, preserves s
 });
 test('classic text editor resets and saves singer-only drafts without altering words',async({page,request})=>{
  const current=async()=>(await(await request.get('/api/project')).json()).project.lines;
- await page.getByRole('button',{name:'Прежний вид',exact:true}).click();await page.locator('#ln0 .t').click();await page.locator('#pl0').dblclick();
+ await openMenu(page,'project');await page.getByRole('button',{name:'Прежний вид',exact:true}).click();await page.locator('#ln0 .t').click();await page.locator('#pl0').dblclick();
  await page.locator('#previewAgent').selectOption('v2');await page.locator('#btnPreviewReset').click();await expect(page.locator('#previewAgent')).toHaveValue('v1');
  await page.locator('#previewAgent').selectOption('v1000');await page.locator('#btnPreviewSave').click();
  await expect.poll(async()=>(await current())[0].agent).toBe('v1000');expect((await current())[0].sync).toEqual(lines[0].sync);expect((await current())[0].text).toBe(lines[0].text);

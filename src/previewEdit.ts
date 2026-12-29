@@ -26,10 +26,10 @@ let cancelEdit: (() => void) | null = null;
 export function cancelPreviewEdit() { cancelEdit?.(); }
 export function savePreviewEdit() { return finishEdit ? finishEdit() : true; }
 function beforeTimelineAction(e: Event) {
-  if (!PREVIEW_EDIT.active || !(e.target instanceof Element) || !e.target.closest('#dock, #editorToolbar, #wordInspector, .player, .compact-lines, .studio-nav')) return;
+  if (!PREVIEW_EDIT.active || !(e.target instanceof Element) || !e.target.closest('#dock, #editorToolbar, #wordInspector, .player, .compact-lines, .studio-nav, .studio-header .nav, .studio-header #btnStudioModels, .studio-header .workspace-menu')) return;
   // These controls only resize the same mounted panes. They neither navigate nor
   // change the draft's layer, selection or text, so leave its editor open.
-  if (e.target.closest('#btnGraphiteText, #btnGraphitePreview')) return;
+  if (e.target.closest('#btnGraphiteText, #btnGraphitePreview, #btnEditorCommands')) return;
   if (!savePreviewEdit()) { e.preventDefault(); e.stopImmediatePropagation(); }
 }
 document.addEventListener('pointerdown', beforeTimelineAction, true);

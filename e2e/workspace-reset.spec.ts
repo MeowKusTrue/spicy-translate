@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openMenu, openTools } from './menus.ts';
 
 const project = {
   v: 1, meta: { title: 'Workspace reset', artist: 'Sandbox', lang: 'ru', mode: 'original', md: [] },
@@ -72,12 +73,12 @@ test('reset restores follow and sizes on mounted panels and preserves undo and r
   const savedLines = async () => (await (await request.get('/api/project')).json()).project.lines;
   await expect.poll(async () => (await savedLines())[0].text).toBe('Небо в тиши');
   const edited = await savedLines();
-  await page.locator('#btnGraphitePreview').click();
+  await openTools(page); await page.locator('#btnGraphitePreview').click();
   await page.locator('#sidebarResize').press('Home');
   await page.locator('#dock > .grip').press('ArrowDown');
   await page.locator('#timelineFollow').click();
   await expect(page.locator('#timelineFollow')).toHaveAttribute('aria-pressed', 'false');
-  await reset.click();
+  await openMenu(page, 'project'); await reset.click();
   await expect(page.locator('#btnGraphiteText')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#sidebarResize')).toHaveAttribute('aria-valuenow', '600');
   await expect(page.locator('#dock > .grip')).toHaveAttribute('aria-valuenow', '440');
@@ -85,7 +86,7 @@ test('reset restores follow and sizes on mounted panels and preserves undo and r
   expect(await savedLines()).toEqual(edited);
   await page.getByRole('button', { name: 'Отменить', exact: true }).click();
   await expect.poll(savedLines).toEqual(project.lines);
-  await reset.click();
+  await openMenu(page, 'project'); await reset.click();
   await page.getByRole('button', { name: 'Повторить', exact: true }).click();
   await expect.poll(savedLines).toEqual(edited);
 });

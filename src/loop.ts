@@ -5,14 +5,13 @@ import { now, pause, seekTo } from './audio.ts';
 import { previewFrame } from './preview.ts';
 import { W, drawWaveFrame } from './waveform/wave.ts';
 
-let clockTxt = '';
 let lastWave = 0, lastWaveVer = -1, lastRev = -1, lastWaveT = NaN;
 function frame() {
   let t = now();
   if (!S.hasAudio && t > S.duration && S.playing) { pause(); S.vt = 0; t = 0; }
   const seek = document.getElementById('seek') as HTMLInputElement | null; if (seek) { seek.value = String(t); const f = (S.duration ? Math.min(1, t / S.duration) * 100 : 0).toFixed(2) + '%'; if (seek.style.getPropertyValue('--f') !== f) seek.style.setProperty('--f', f); }
   const ct = mmss(t) + ' / ' + mmss(S.duration), clock = document.getElementById('clock');
-  if (clock && ct !== clockTxt) { clockTxt = ct; clock.textContent = ct; }
+  if (clock && clock.textContent !== ct) clock.textContent = ct; // the player remounts, so compare with the DOM
   previewFrame(t);
   if (S.dock) {
     const T = t + (S.voff || 0) / 1000;

@@ -4,6 +4,7 @@ import { timingClipboardInfo, timingPasteMode, setTimingPasteMode } from '../lin
 import { openTrackTransfer } from './TrackTransfer.tsx';
 import { openAgentMenu } from '../agentMenu.ts';
 import { TimelineTools, TimelineHeaders, TimelinePosition } from './TimelineTools.tsx';
+import { Player, playerInDock } from './Stage.tsx';
 import { SelectionBar } from './SelectionBar.tsx';
 import { pickWord } from '../selection.ts';
 // Bottom dock: top bar, waveform, word chips, F/G/H toolbar with "Строка ⋯" and ⚙ menus.
@@ -31,6 +32,7 @@ import { timelineShown, toggleTimeline, linesShown, toggleLines, commandsShown, 
 import { SyllableReview, openSyllableReview } from './SyllableReview.tsx';
 import { stepInfo } from './App.tsx';
 import { workspaceLayout } from './layout.ts';
+import { StudioIcon } from './GraphiteWorkspace.tsx';
 
 function Guide() {
   const { cur, n } = stepInfo();
@@ -75,6 +77,8 @@ function Chips() {
   return <>{rows}</>;
 }
 
+const SyncLines = () => <div className={'sync-lines ' + S.chips} id="syncLines">{S.chips !== 'off' && <Chips />}<ChipsMode /></div>;
+
 /** «Растянуть под другую версию»: old length -> new length (audio) */
 function Stretch() {
   const [from, setFrom] = useState(''), [to, setTo] = useState('');
@@ -90,7 +94,8 @@ export function SyncDock() {
   const cv = useRef<HTMLCanvasElement>(null);
   useEffect(() => setupWave(cv.current!), []);
   const mini = useRef<HTMLCanvasElement>(null);
-  useEffect(() => setupMini(mini.current!), []);
+  const studio = workspaceLayout() === 'studio', withPlayer = playerInDock();
+  useEffect(() => { if (mini.current) setupMini(mini.current); drawWave(); }, [studio, withPlayer]); // each layout mounts its own overview canvas
   const gr = useRef<HTMLDivElement>(null);
   useEffect(() => setupGrip(gr.current!), []);
   useEffect(() => { const observer = new ResizeObserver(() => requestAnimationFrame(drawWave)); if (cv.current) observer.observe(cv.current); return () => observer.disconnect(); }, []);
@@ -99,16 +104,17 @@ export function SyncDock() {
   const width = () => cv.current?.clientWidth || 800;
   return <div className={'dock montage-dock' + (S.playing ? ' rec' : '')} id="dock" hidden={!S.dock || !timelineShown()} onMouseDown={dockMouseDown}>
     <div className="grip" ref={gr} role="separator" tabIndex={0} aria-label="Высота таймлайна" aria-orientation="horizontal" aria-valuemin={300} aria-valuemax={Math.max(320,innerHeight-120)} onKeyDown={e => { if (['ArrowUp','ArrowDown','Home'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); setDockH(e.key === 'Home' ? 440 : (document.getElementById('dock')?.clientHeight || 440) + (e.key === 'ArrowUp' ? 24 : -24)); } }} title="Потяни, чтобы изменить высоту панели (двойной клик — как было)"></div>
-    <TimelineTools />
-    <ReviewBar />
+    {withPlayer && <Player map={<canvas id="mini" ref={mini} aria-hidden="true"></canvas>} tools={<TimelineTools />} />}
+    {!studio && <TimelineTools />}
+    {!studio && <ReviewBar />}
     <div className={'editor-workspace' + (embeddedInspector ? ' inspecting' : '')}>
       <div className="timeline-surface">
-        <div className="timeline-overview"><span>Обзор песни</span><canvas id="mini" ref={mini} title="Вся песня: клик/тяни — показать это место, 2× — играть отсюда. Зелёное — размечено, жёлтое — частично, розовое — отдельные бэки"></canvas></div>
+        {!studio && <div className="timeline-overview"><span>Обзор песни</span><canvas id="mini" ref={mini} title="Вся песня: клик/тяни — показать это место, 2× — играть отсюда. Зелёное — размечено, жёлтое — частично, розовое — отдельные бэки"></canvas></div>}
         <div className="timeline-ruler"><span>Время</span><canvas id="timelineRuler" aria-hidden="true" /></div>
         <div id="timelineTracks" className="timeline-tracks"><TimelineHeaders /><canvas id="wave" ref={cv}></canvas></div>
-        <TimelinePosition />
+        {!studio && <TimelinePosition />}
         <div id="waveTip" className="wtip" hidden></div>
-    <div className={'sync-lines ' + S.chips} id="syncLines">{S.chips !== 'off' && <Chips />}<ChipsMode /></div>
+    {!studio && <SyncLines />}
 
       </div>
       {embeddedInspector && <WordInspector />}
@@ -120,11 +126,12 @@ export function SyncDock() {
 /** Selected-word actions stay next to the canvas; the full inspector is optional. */
 function TimelineSelection() {
   const word = S.sel ? wordLabel(S.sel.i, S.sel.k) : '';
+  const studio = workspaceLayout() === 'studio';
   return <div className="timeline-selection" id="timelineSelection">
     <div className="timeline-selected"><b>{word ? `«${word}»` : 'Выбери слово на дорожке'}</b><span id="timelineWordTime"><span id="wordInfo">{wordInfo()}</span></span></div>
     <div className="timeline-word-actions" hidden={!S.sel}>
       <button className="sm" id="timelineListenWord" disabled={!S.sel || !S.hasAudio} onClick={playSel}>Слушать слово</button>
-      <button className="sm" id="timelineExactTime" aria-expanded={inspectorOpen()} aria-controls="wordInspector" onClick={toggleInspector}>Точное время</button>
+      <button className="sm" id="timelineExactTime" hidden={studio} aria-expanded={inspectorOpen()} aria-controls="wordInspector" onClick={toggleInspector}>Точное время</button>
     </div>
     <fieldset className="timeline-context-actions" hidden={!S.sel} disabled={!!S.editDraft && S.editDraft.owner !== 'preview'} aria-label="Действия выбранного слова">
       <WordActions />
@@ -140,6 +147,9 @@ function closeMenuOnEscape(event: ReactKeyboardEvent<HTMLDetailsElement>) {
 }
 
 function WordActions() {
+  const studio = workspaceLayout() === 'studio';
+  const transfer = <button id="btnTrackTransfer" className="sm" disabled={!S.sel||!!S.editDraft} onClick={()=>openTrackTransfer()}>Перенести…</button>;
+  const joinSplit = <><button className="sm" id="btnJoin" title="Склеить со следующим (M): два слова → один блок, два слога → один" onClick={joinWords}>⛓ Склеить</button><button className="sm" id="btnSplit" title="Разделить (U): обычное слово → слоги, склеенный блок → слова" onClick={splitWord}>✂ Слоги</button></>;
   return (
     <div className="actions contextual-word-bar" id="wordBar">
       <span className="grp"><button className="sm ic" id="wbPrev" aria-label="Предыдущее слово на таймлайне" title="Предыдущее слово (A)" onClick={() => stepWord(-1)}>‹</button><button className="sm ic" id="wbNext" aria-label="Следующее слово на таймлайне" title="Следующее слово (D)" onClick={() => stepWord(1)}>›</button></span>
@@ -152,10 +162,8 @@ function WordActions() {
         <button className="sm ic" id="wbBack" title="Сдвинуть слово −10 мс (,)" onClick={() => nudgeWord(-0.01)}>−10</button><button className="sm ic" id="wbFwd" title="Сдвинуть слово +10 мс (.)" onClick={() => nudgeWord(0.01)}>+10</button>
       </span>
       <span className="grp">
-        <button id="btnTrackTransfer" className="sm" disabled={!S.sel||!!S.editDraft} onClick={()=>openTrackTransfer()}>Перенести…</button>
-        <button className="sm" id="btnJoin" title="Склеить со следующим (M): два слова → один блок, два слога → один" onClick={joinWords}>⛓ Склеить</button>
-        <button className="sm" id="btnSplit" title="Разделить (U): обычное слово → слоги, склеенный блок → слова" onClick={splitWord}>✂ Слоги</button>
-        <details className="menu up" id="timelineLineActions" onKeyDown={closeMenuOnEscape}>
+        {!studio && <>{transfer}{joinSplit}</>}
+        <details className="menu up word-menu" id="timelineLineActions" onKeyDown={closeMenuOnEscape}>
           <summary className="btn sm">Строка ⋯</summary>
           <div className="pop">
             <button className="sm" id="btnSylLine" onClick={syllabifyLine}>✂ Разбить строку на слоги</button>
@@ -172,9 +180,10 @@ function WordActions() {
           </div>
         </details>
       </span>
-      <details className="menu up" id="timelineMoreWordActions" onKeyDown={closeMenuOnEscape}>
+      <details className="menu up word-menu" id="timelineMoreWordActions" onKeyDown={closeMenuOnEscape} onClickCapture={e => { if (studio && (e.target as Element).closest('button')) e.currentTarget.open = false; }}>
         <summary className="btn sm">Ещё…</summary>
         <div className="pop">
+          {studio && <>{joinSplit}{transfer}<button className="sm" id="wbExactTime" onClick={toggleInspector}>Точное время</button></>}
           <button className="sm" id="wbPlay" title="Проиграть слово (ПКМ по слову)" onClick={playSel}>▶ Слушать слово</button>
           <button className="sm" id="wbReset" title="Сбросить слово (Del)" onClick={resetWord}>⌫ Сбросить слово</button>
           <span className="grp voice"><small>Голос</small>
@@ -222,6 +231,22 @@ function TimingPasteOptions() {
   </details>;
 }
 
+const toolbarHeight = (el: HTMLElement) => {
+  const resize = () => { document.documentElement.style.setProperty('--editorToolbarH', el.getBoundingClientRect().height + 'px'); drawWave(); };
+  const o = new ResizeObserver(resize); o.observe(el); resize(); return () => o.disconnect();
+};
+const ActivityCards = () => <>
+    {S.align && <AudioProgress />}
+    {!S.align && S.setup && <div className="runbar"><i style={{ width: S.setup.pct + '%' }} /></div>}
+    <SyllableReview />
+</>;
+/** The Studio header is one fixed row, so progress and syllable forms get their own row below it. */
+export function EditorActivity() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => ref.current ? toolbarHeight(ref.current) : undefined, []);
+  return <div className="editor-activity" ref={ref} hidden={S.page !== 'sync'}><ActivityCards /></div>;
+}
+
 export function EditorToolbar() {
   const ref = useRef<HTMLDivElement>(null);
   const simple = ls.get('simpleEditor', '0') === '1';
@@ -240,11 +265,11 @@ export function EditorToolbar() {
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
   }, [studio, tools]);
   const changeLayout = () => { ls.set('simpleEditor', simple ? '0' : '1'); emit(); };
-  useEffect(() => { const el = ref.current; if (!el) return; const resize = () => { document.documentElement.style.setProperty('--editorToolbarH', el.getBoundingClientRect().height + 'px'); drawWave(); }; const o = new ResizeObserver(resize); o.observe(el); resize(); return () => o.disconnect(); }, []);
+  useEffect(() => ref.current && !studio ? toolbarHeight(ref.current) : undefined, []);
   const progress = layerProgress(S.lines, S.layer), inspect = inspectorOpen(), width = () => document.getElementById('wave')?.clientWidth || 800;
-  const syllables = <button id="btnQuickSyllables" className="sm" disabled={!!S.editDraft && S.editDraft.owner !== 'preview'} onClick={openSyllableReview}>По слогам</button>;
-  return <div id="editorToolbar" className="editor-toolbar" ref={ref} hidden={S.page !== 'sync'}>
-    <div className="editor-quickbar">
+  const syllables = <button id="btnQuickSyllables" className="sm" disabled={!!S.editDraft && S.editDraft.owner !== 'preview'} onClick={() => { openSyllableReview(); if (studio && S.syllableReview) toggleCommands(); }}>По слогам</button>;
+  const commands = <button hidden={!studio && simple} id="btnEditorCommands" className="sm" aria-expanded={tools} aria-controls="editorCommands" onClick={toggleCommands}>{studio ? 'Инструменты' : 'Команды и настройки ▾'}</button>;
+  const quickbar = <div className="editor-quickbar">
       {studio && <div className="graphite-view-picker" role="group" aria-label="Рабочее полотно">
         <button className="sm" id="btnGraphiteText" aria-pressed={view === 'text'} onClick={() => { setView('text'); ls.set('graphiteView', 'text'); window.dispatchEvent(new Event('graphite-view-change')); }}>Текст</button>
         <button className="sm" id="btnGraphitePreview" aria-pressed={view === 'preview'} onClick={() => { setView('preview'); ls.set('graphiteView', 'preview'); window.dispatchEvent(new Event('graphite-view-change')); }}>Просмотр</button>
@@ -258,23 +283,26 @@ export function EditorToolbar() {
       <span className="quick-divider" />
       <button id="btnToggleLines" className="sm" aria-pressed={linesShown()} onClick={toggleLines}>Строки</button>
       <button id="btnToggleTimeline" className="sm" aria-pressed={timelineShown()} onClick={toggleTimeline}>Таймлайн</button>
-      <button hidden={!studio && simple} id="btnEditorCommands" className="sm" aria-expanded={tools} aria-controls="editorCommands" onClick={toggleCommands}>{studio ? 'Инструменты…' : 'Команды и настройки ▾'}</button>
-      <span className="tseg" title="Что размечаем: перевод или оригинал (T)">
+      {!studio && commands}
+      {(!studio || !playerInDock()) && <span className="tseg" title="Что размечаем: перевод или оригинал (T)">
         <button className={isTr(S.layer) ? 'on' : ''} id="segTr" onClick={() => setLayer(mkLayer(isBg(S.layer), true))}>Перевод</button>
         <button className={isTr(S.layer) ? '' : 'on'} id="segOrig" onClick={() => setLayer(mkLayer(isBg(S.layer), false))}>Оригинал</button>
-      </span>
+      </span>}
       <span className="tseg trk" title="Дорожка: основная строка или бэк (B). Клик по дорожке на волне тоже переключает">
         <button className={isBg(S.layer) ? '' : 'on'} id="segMain" onClick={() => setLayer(mkLayer(false, isTr(S.layer)))}>Основа</button>
         <button className={isBg(S.layer) ? 'on bg' : ''} id="segBg" onClick={() => setLayer(mkLayer(true, isTr(S.layer)))}>Бэк</button>
       </span>
 
-    </div>
+    </div>;
+  return <div id="editorToolbar" className="editor-toolbar" ref={ref} hidden={S.page !== 'sync'}>
+    {studio ? commands : quickbar}
     <div className={studio ? 'editor-tools-panel' : undefined} hidden={studio && !tools}>
+    {studio && <>{quickbar}{tools && <><ReviewBar /><SyncLines /></>}</>}
     {studio ? (tools && <SelectionBar />) : simple ? <p className="hint" style={{ margin: '4px 14px 8px' }}>1. Выбери строку слева. 2. Двойной клик по тексту — правка. 3. Тяни слова на таймлайне — время. Готово? Открой «Экспорт».</p> : <SelectionBar />}
     <fieldset disabled={!!S.editDraft && S.editDraft.owner !== 'preview'} id="editorCommands" className="editor-commands" hidden={(!studio && simple) || !tools}>
     <div className="bar">
       {studio && syllables}
-      <button hidden={minimal} id="btnQuickProperties" className="sm" aria-pressed={inspect} onClick={toggleInspector}>Свойства</button>
+      <button hidden={studio || minimal} id="btnQuickProperties" className="sm" aria-pressed={inspect} onClick={toggleInspector}>Свойства</button>
       <label className="row"><input id="waveHints" type="checkbox" checked={S.waveHints} onChange={e => { S.waveHints = e.target.checked; ls.set('waveHints', S.waveHints ? '1' : '0'); const tip = document.getElementById('waveTip'); if (tip && !S.waveHints) tip.hidden = true; emit(); }} />Подсказки при наведении на таймлайн</label>
       <b className="ttl">Редактор слов</b>
       <button className="sm" id="btnSeparateVoice" disabled={!S.hasAudio || !!S.align || !!S.setup} title="Только выделить и сохранить вокал. Текст и тайминги не меняются." onClick={() => autoAlign('separate')}>Выделить голос</button>
@@ -310,8 +338,6 @@ export function EditorToolbar() {
     </div>
     </fieldset>
     </div>
-    {S.align && <AudioProgress />}
-    {!S.align && S.setup && <div className="runbar"><i style={{ width: S.setup.pct + '%' }} /></div>}
-    <SyllableReview />
+    {!studio && <ActivityCards />}
   </div>;
 }
