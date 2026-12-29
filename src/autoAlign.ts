@@ -14,7 +14,6 @@ import { session } from './projectSession.ts';
 import { pause } from './audio.ts';
 import { cancelAudioWorkflow, importVocalFile, runAudioWorkflow, type AudioOperation } from './audioWorkflow.ts';
 import { alignBackend, alignPresetMatch, alignPresetOptions, readAlignConfig, type AlignPreset } from './core/alignOptions.ts';
-export { recommendedAlignOptions } from './core/alignOptions.ts';
 
 const savedConfig = readAlignConfig(ls.get('alignConfig'), ls.get('alignModels'));
 export let modelOptions: AlignOptions = savedConfig.options;
@@ -26,11 +25,13 @@ export function setAlignBackend(value: string) {
   backendSelection = alignBackend(value); if (S.alignPanel) S.alignPanel.pick = backendSelection;
   saveAlignConfig(); emit();
 }
-export function applyAlignPreset(preset: AlignPreset) {
-  if (preset !== 'maximum') setAlignBackend(preset === 'cpu' ? 'cpu' : 'auto');
-  setModelOptions(alignPresetOptions(preset,S.meta.lang));
+export const applyAlignPreset = (preset: AlignPreset, backend: string) => setModelOptions(alignPresetOptions(preset, S.meta.lang, backend));
+export const currentAlignPreset = (backend: string) => alignPresetMatch(modelOptions, S.meta.lang, backend);
+/** The installed build decides what runs; before installation, the chosen or the detected device. */
+export function alignRunBackend() {
+  const p = S.alignPanel; if (!p) return '';
+  return p.st?.installed && !p.st.external && p.st.backend || (p.pick === 'auto' ? p.gpu?.backend : p.pick) || '';
 }
-export const currentAlignPreset = () => alignPresetMatch(modelOptions,S.meta.lang,backendSelection);
 export const STAGES: Record<string, string> = { check: 'проверяю сервер и кэш', upload: 'подключаю исходное аудио', cache: 'сохраняю аудио и готовлю результат', start: 'запуск', import: 'подключаю вокал', device: 'загружаю модели', demucs: 'выделяю голос', karaoke: 'делю голос и бэк', transcribe: 'распознаю текст', locate: 'ищу строки по аудио', recover: 'восстанавливаю пропущенные строки', backing: 'распознаю бэки', align: 'подгоняю слова' };
 export const stageFrac = (state = S.align) => audioStageFraction(state);
 export const alignLabel = () => { const a = S.align; if (!a) return ''; const detail = audioProgressDetail(a); return `${STAGES[a.stage] || a.stage}${detail ? ' · ' + detail : '…'}`; };
@@ -126,7 +127,7 @@ export async function openAlignPanel() {
     ? 'Сервер не ответил на запрос установки — попробуй ещё раз.'
     : 'Сервер старой версии или недоступен. Перезапусти его: в Claude Code /mcp → spicy-translate → Reconnect (или закрой Claude Code), либо открой редактор приложением / батником.'); }
   if (S.alignPanel !== p) return;
-  api('/api/align/gpu').then(g => { if (S.alignPanel === p) { S.alignPanel.gpu = g; emit(); } }).catch(() => { if (S.alignPanel === p) { S.alignPanel.gpu = { names: [], backend: 'cpu', why: 'не удалось определить видеокарту' }; emit(); } });
+  api('/api/align/gpu').then(g => { if (S.alignPanel === p) { S.alignPanel.gpu = g; if (!ls.get('alignConfig') && !ls.get('alignModels')) applyAlignPreset('balanced', alignRunBackend()); else emit(); } }).catch(() => { if (S.alignPanel === p) { S.alignPanel.gpu = { names: [], backend: 'cpu', why: 'не удалось определить видеокарту' }; emit(); } });
   if (S.alignPanel.st?.running) poll();
 }
 export const refreshAlignSize = () => refresh(true).catch(() => {});

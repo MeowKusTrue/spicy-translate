@@ -82,7 +82,7 @@ async function mockWorkflow(page: Page, request: APIRequestContext) {
 }
 
 async function openSettings(page: Page) {
-  await page.locator('#btnAlignPanel').click(); await expect(page.locator('#alignPanel')).toBeVisible();
+  await page.locator('#btnAlignPanel').click(); await expect(page.locator('#alignPanel')).toBeVisible(); await page.locator('#alignTab-run').click();
 }
 async function closeSettings(page: Page) {
   await page.locator('#alignPanel').getByTitle('Закрыть (установка продолжится)', { exact: true }).click();
@@ -90,7 +90,7 @@ async function closeSettings(page: Page) {
 }
 async function discover(page: Page) {
   await openSettings(page);
-  await page.getByRole('button', { name: 'Найти новые бэки по аудио', exact: true }).click();
+  await page.getByRole('button', { name: 'Найти новые бэки' }).click();
 }
 async function settle(page: Page) {
   await expect(page.locator('#alignCard')).toBeHidden();
@@ -100,10 +100,10 @@ async function settle(page: Page) {
 test('selected passes reach the API and actual orig/bgo pass counts stay visible without regressing progress', async ({ page, request }) => {
   const state = await mockWorkflow(page, request);
   await openSettings(page);
-  await expect(page.locator('#alignPasses')).toHaveValue('1');
-  await page.locator('#alignPasses').selectOption('3');
+  await expect(page.locator('#alignPasses button[aria-pressed="true"]')).toHaveText('1');
+  await page.locator('#alignPasses button').nth(2).click();
   await page.locator('#alignLocateLines').uncheck();
-  await expect(page.locator('#alignPassesHint')).toContainText('внутри текущих времён строк');
+  await expect(page.locator('#alignPassesHint')).toContainText('близкие результаты усредняются');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('alignConfig')!).options.passes)).toBe(3);
   await closeSettings(page); await page.locator('#btnAutoAlign').click();
   await expect.poll(() => state.posts.length).toBe(1);
@@ -132,7 +132,7 @@ test('selected passes reach the API and actual orig/bgo pass counts stay visible
 test('an existing bgo proposal is reviewed, applied and undone independently of original text and timing', async ({ page, request }) => {
   const state = await mockWorkflow(page, request); state.complete = true;
   await openSettings(page);
-  await page.getByRole('button', { name: 'Уточнить тайминги введённых бэков', exact: true }).click();
+  await page.getByRole('button', { name: 'Уточнить тайминги бэков' }).click();
   await expect.poll(() => state.posts.length).toBe(1);
   expect(state.posts[0].query.get('operation')).toBe('words');
   expect(state.posts[0].query.get('detectBack')).toBe('0');
@@ -158,7 +158,7 @@ test('an existing bgo proposal is reviewed, applied and undone independently of 
 test('new backing discovery requires explicit selection; cancel, deduplication, source order and undo are preserved', async ({ page, request }) => {
   const state = await mockWorkflow(page, request);
   state.result = { ...structuredClone(fixture), backingCandidates: structuredClone(discoveries) }; state.complete = true;
-  await openSettings(page); await page.locator('#alignPasses').selectOption('2'); await closeSettings(page);
+  await openSettings(page); await page.locator('#alignPasses button').nth(1).click(); await closeSettings(page);
   await discover(page);
   const review = page.locator('#backingReview');
   await expect(review).toBeVisible(); await settle(page);
@@ -223,9 +223,9 @@ test('backing discovery started from Export keeps accessible progress across pag
   state.result = { ...structuredClone(fixture), backingCandidates: [fresh] };
   state.progress = { stage: 'backing', done: 1, total: 4, pass: 2, passTotal: 3, track: 'bgo', attempted: 5, resolved: 1, unresolved: 3 };
   await page.locator('#nav-export').click();
-  await page.locator('#btnStudioModels').click();
-  await page.locator('#alignPasses').selectOption('3');
-  await page.getByRole('button', { name: 'Найти новые бэки по аудио', exact: true }).click();
+  await page.locator('#btnStudioModels').click(); await page.locator('#alignTab-run').click();
+  await page.locator('#alignPasses button').nth(2).click();
+  await page.getByRole('button', { name: 'Найти новые бэки' }).click();
   await expect.poll(() => state.posts.length).toBe(1);
   expect(state.posts[0].query.get('operation')).toBe('backing');
   const card = page.locator('#audioAlignCard');

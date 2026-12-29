@@ -6,6 +6,7 @@ import { PAGES, setPage } from '../hotkeys.ts';
 import { MetaModal } from './MetaModal.tsx';
 import { AudioCard, ExportCard, HistoryCard, LinesCard, Next, SearchCard, TextCard, TranslateCard } from './Cards.tsx';
 import { Stage } from './Stage.tsx';
+import { QuickRail, RailSettings, openRailSettings } from './QuickRail.tsx';
 import { SyncDock, EditorActivity, EditorToolbar } from './SyncDock.tsx';
 import { HelpModal } from './HelpModal.tsx';
 import { Drop } from './Drop.tsx';
@@ -112,6 +113,7 @@ export function App() {
           <button className="sm" id="btnWorkspaceProjects" onClick={() => setPage('track')}>Проекты</button>
           <button className="sm" id="btnProjectCheck" disabled={!S.lines.length} onClick={reviewProject}>Проверить проект</button>
           <small>Что попадёт в TTML</small><ModePicker />
+          <button className="sm" id="btnQuickRail" onClick={openRailSettings}>Быстрая панель…</button>
           {settingsItems}
           <button className="sm" id="btnResetWorkspaceLayout" title="Восстановить вид Studio и панели; текст, аудио и история правок сохраняются" onClick={resetLayout}>Сбросить раскладку</button>
           <button className="sm" id="btnWorkspaceLayout" title="Меняет только компоновку; анимация караоке сохраняется" aria-pressed={true} onClick={changeLayout}>Прежний вид</button>
@@ -152,6 +154,8 @@ export function App() {
       {S.page === 'sync' && linesShown() && <SidebarResize key={layoutReset} />}
     </main>
     <SyncDock />
+    <QuickRail />
+    <RailSettings />
     <HelpModal />
     <MetaModal />
     <Palette />

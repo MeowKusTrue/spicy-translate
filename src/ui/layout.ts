@@ -17,7 +17,7 @@ export function resetWorkspaceLayout() {
     workspaceLayout: 'studio', graphiteView: 'text', studioLines: '1', studioTimeline: '1',
     studioCommands: '0', editorFocus: '0', simpleEditor: '0', wordInspector: '0',
     studioLinesWidth: String(Math.round(Math.max(180, Math.min(600, innerWidth * .48)))),
-    timelineLines: '1',
+    timelineLines: '1', quickRail: '',
   };
   for (const [key, value] of Object.entries(defaults)) ls.set(key, value);
   initWorkspaceLayout(); readTheme();

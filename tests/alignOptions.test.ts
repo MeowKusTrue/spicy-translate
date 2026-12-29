@@ -8,12 +8,18 @@ it('maximum quality is a complete language-aware profile, never backing discover
   }
 });
 it('preset matching compares every relevant field rather than just the ASR model',()=>{
-  const balanced=alignPresetOptions('balanced','ru');
-  const differences:Partial<AlignOptions>[]=[{sep:'roformer'},{asr:'large-v3'},{aligner:'mms'},{locateLines:true},{passes:3},{detectBack:true}];
-  for(const change of differences) expect(alignPresetMatch({...balanced,...change},'ru','auto')).toBeNull();
-  expect(alignPresetMatch(balanced,'ru','cpu')).toBe('cpu');
-  expect(alignPresetMatch(balanced,'ru','auto')).toBe('balanced');
+  const balanced=alignPresetOptions('balanced','ru','cuda');
+  const differences:Partial<AlignOptions>[]=[{sep:'kim-vocal-2'},{asr:'large-v3'},{aligner:'mms'},{locateLines:true},{passes:3},{detectBack:true}];
+  for(const change of differences) expect(alignPresetMatch({...balanced,...change},'ru','cuda')).toBeNull();
+  expect(alignPresetMatch(balanced,'ru','cuda')).toBe('balanced');
   expect(alignPresetMatch(alignPresetOptions('maximum','ru'),'ru','cpu')).toBe('maximum');
+});
+it('balanced follows the hardware, the light set does not',()=>{
+  expect(alignPresetOptions('balanced','ru','cuda')).toMatchObject({sep:'roformer',asr:'turbo',aligner:'song',passes:1});
+  expect(alignPresetOptions('cpu','ru','cuda')).toMatchObject({sep:'htdemucs',asr:'turbo',aligner:'w2v',passes:1});
+  expect(alignPresetMatch(alignPresetOptions('cpu','ru'),'ru','cuda')).toBe('cpu');
+  expect(alignPresetOptions('balanced','ru','dml')).toEqual(alignPresetOptions('cpu','ru'));
+  expect(alignPresetMatch(alignPresetOptions('cpu','ru'),'ru','dml')).toBe('balanced');
 });
 it('migrates old manually chosen models without resetting newer options or enabling backing discovery',()=>{
   const old={sep:'kim-vocal-2',asr:'large-v3',aligner:'mms',locateLines:true,passes:2,detectBack:true};

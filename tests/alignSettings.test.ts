@@ -40,17 +40,17 @@ it('retains manually selected models and search options through close and module
   vi.resetModules();config=await import('../src/autoAlign.ts');expect(config.modelOptions).toEqual(options);
 });
 
-it('presets reset all relevant options, distinguish CPU from balanced, and preserve the install target for maximum',async()=>{
+it('presets reset all relevant options, follow the hardware, and never touch the install target',async()=>{
   let config=await import('../src/autoAlign.ts');
   config.setModelOptions({sep:'kim-vocal-2',asr:'large-v3',aligner:'mms',locateLines:true,passes:2});
-  expect(config.currentAlignPreset()).toBeNull();
-  config.applyAlignPreset('cpu');expect(config.currentAlignPreset()).toBe('cpu');expect(config.backendSelection).toBe('cpu');
+  expect(config.currentAlignPreset('cuda')).toBeNull();
+  config.setAlignBackend('dml');config.applyAlignPreset('cpu','cuda');expect(config.currentAlignPreset('cuda')).toBe('cpu');expect(config.backendSelection).toBe('dml');
   expect(config.modelOptions.passes).toBe(1);expect(config.modelOptions.locateLines).toBe(false);
-  config.applyAlignPreset('balanced');expect(config.currentAlignPreset()).toBe('balanced');expect(config.backendSelection).toBe('auto');
-  config.setAlignBackend('dml');config.applyAlignPreset('maximum');expect(config.currentAlignPreset()).toBe('maximum');
+  config.applyAlignPreset('balanced','cuda');expect(config.currentAlignPreset('cuda')).toBe('balanced');expect(config.modelOptions.aligner).toBe('song');
+  config.applyAlignPreset('maximum','cuda');expect(config.currentAlignPreset('cuda')).toBe('maximum');
   expect(config.backendSelection).toBe('dml');
   expect(config.modelOptions).toEqual({sep:'roformer',asr:'large-v3',aligner:'song',locateLines:true,passes:3,detectBack:false});
-  config.setModelOptions({passes:2});expect(config.currentAlignPreset()).toBeNull();
+  config.setModelOptions({passes:2});expect(config.currentAlignPreset('cuda')).toBeNull();
   vi.resetModules();config=await import('../src/autoAlign.ts');
   expect(config.modelOptions.passes).toBe(2);expect(config.backendSelection).toBe('dml');
   expect(JSON.parse(mock.storage.get('alignConfig')!).version).toBe(1);

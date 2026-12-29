@@ -19,18 +19,17 @@ export function recommendedAlignOptions(backend: string, lang: string): AlignOpt
   return { ...alignOptions(), ...recommendedModels(backend, lang), detectBack: false };
 }
 
-export function alignPresetOptions(preset: AlignPreset, lang: string): AlignOptions {
-  const base = recommendedAlignOptions(preset === 'maximum' ? 'cuda' : '', lang);
-  return preset === 'maximum' ? { ...base, sep: 'roformer', asr: 'large-v3', locateLines: true, passes: 3 } : base;
+/** `backend` is the device that will run: "balanced" takes the best measured models for it, "cpu" the light ones. */
+export function alignPresetOptions(preset: AlignPreset, lang: string, backend = ''): AlignOptions {
+  if (preset === 'maximum') return { ...recommendedAlignOptions('cuda', lang), asr: 'large-v3', locateLines: true, passes: 3 };
+  return recommendedAlignOptions(preset === 'balanced' ? backend : 'cpu', lang);
 }
 
-/** CPU and balanced have the same models; their explicit installation targets distinguish them. */
-export function alignPresetMatch(value: AlignOptions, lang: string, backend: string): AlignPreset | null {
+/** Without an NVIDIA card "balanced" and "cpu" are the same set; it is called balanced. */
+export function alignPresetMatch(value: AlignOptions, lang: string, backend = ''): AlignPreset | null {
   const equal = (preset: AlignPreset) => {
-    const expected = alignPresetOptions(preset,lang);
+    const expected = alignPresetOptions(preset, lang, backend);
     return (Object.keys(expected) as (keyof AlignOptions)[]).every(key => value[key] === expected[key]);
   };
-  if (equal('maximum')) return 'maximum';
-  if (equal('balanced')) return backend === 'cpu' ? 'cpu' : 'balanced';
-  return null;
+  return (['maximum', 'balanced', 'cpu'] as const).find(equal) ?? null;
 }

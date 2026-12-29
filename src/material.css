@@ -88,7 +88,7 @@ html[data-layout="studio"] .editor-tools-panel { border: 0; border-radius: var(-
 /* Cards on the ground: structure, lines, preview, timeline. */
 html[data-layout="studio"] main,
 html[data-layout="studio"] body.dock-open main { padding: 0 var(--gap) var(--gap); column-gap: var(--gap); }
-html[data-layout="studio"] body main.graphite-workspace.page-sync { padding: 0 var(--gap) var(--gap); }
+html[data-layout="studio"] body main.graphite-workspace.page-sync { padding: 0 calc(var(--gap) + var(--railR)) var(--gap) calc(var(--gap) + var(--railL)); }
 html[data-layout="studio"] main > .col { min-height: 0; }
 html[data-layout="studio"] main > .col:first-child,
 html[data-layout="studio"] main.graphite-workspace > .col:first-child { background: var(--card); border: 0; border-radius: var(--r); }
@@ -99,7 +99,7 @@ html[data-layout="studio"] .graphite-section { padding: 9px 12px; border: 0; bor
 html[data-layout="studio"] .graphite-section[aria-current="location"] { background: var(--ton); color: var(--on-ton); }
 html[data-layout="studio"] :is(.graphite-section time, .compact-line .t, :is(.stage, .montage-dock) .player .time, .timeline-position > span, .timeline-selected > span) { font-family: inherit; font-variant-numeric: tabular-nums; }
 html[data-layout="studio"] .graphite-section time { font-size: 12px; }
-html[data-layout="studio"] main.graphite-workspace .sidebar-resize { left: calc(var(--gap) + var(--studioListW) + 2px); bottom: var(--gap); border-radius: 4px; }
+html[data-layout="studio"] main.graphite-workspace .sidebar-resize { left: calc(var(--gap) + var(--railL) + var(--studioListW) + 2px); bottom: var(--gap); border-radius: 4px; }
 
 html[data-layout="studio"] main.graphite-workspace .compact-lines > h2 { font-size: 18px; font-weight: 600; letter-spacing: 0; margin-bottom: 12px; }
 html[data-layout="studio"] .compact-tools button { background: var(--ton); color: var(--on-ton); padding: 6px 12px; font-size: 13px; }
@@ -108,8 +108,8 @@ html[data-layout="studio"] .compact-lines .list-language { border: 0; border-rad
 html[data-layout="studio"] .compact-lines .list-language button { border-radius: 999px; font-size: 13px; }
 html[data-layout="studio"] .compact-lines .list-language button[aria-pressed="true"] { background: var(--ton); color: var(--on-ton); }
 html[data-layout="studio"] main.graphite-workspace .ln.compact-line { border: 0; border-radius: 20px; padding: 11px 12px; }
-html[data-layout="studio"] main.graphite-workspace .ln.compact-line:is(.on, .selected, .picked) { background: var(--ton); color: var(--on-ton); }
-html[data-layout="studio"] main.graphite-workspace .ln.compact-line:is(.on, .selected, .picked) :is(.compact-text, .compact-translation, .compact-back, .t, .addbg) { color: inherit; }
+html[data-layout="studio"] main.graphite-workspace .ln.compact-line:is(.selected, .picked) { background: var(--ton); color: var(--on-ton); }
+html[data-layout="studio"] main.graphite-workspace .ln.compact-line:is(.selected, .picked) :is(.compact-text, .compact-translation, .compact-back, .t, .addbg) { color: inherit; }
 html[data-layout="studio"] .compact-line .compact-text { font-weight: 500; line-height: 1.45; }
 
 html[data-layout="studio"] .stage,
@@ -139,7 +139,7 @@ html[data-layout="studio"] :is(.stage, .montage-dock) .player #seek::-webkit-sli
 html[data-layout="studio"] :is(.stage, .montage-dock) .player #seek::-moz-range-thumb { width: 5px; height: 24px; border: 0; border-radius: 3px; background: var(--acc); }
 
 /* Timeline card. It keeps the height the splitter gives it; the margin comes out of that height. */
-html[data-layout="studio"] .montage-dock { left: var(--gap); right: var(--gap); bottom: var(--gap); height: calc(var(--studioDockH) - var(--gap)); border: 0; border-radius: var(--r); background: var(--card); padding: 0 16px 8px; }
+html[data-layout="studio"] .montage-dock { left: calc(var(--gap) + var(--railL)); right: calc(var(--gap) + var(--railR)); bottom: var(--gap); height: calc(var(--studioDockH) - var(--gap)); border: 0; border-radius: var(--r); background: var(--card); padding: 0 16px 8px; }
 html[data-layout="studio"] body.editor-focus .montage-dock { height: calc(100dvh - var(--studioChromeH) - var(--editorToolbarH, 44px) - var(--gap)); }
 html[data-layout="studio"] .timeline-tools button { border-radius: 999px; font-size: 13px; padding: 5px 12px; }
 html[data-layout="studio"] .timeline-tools button[aria-pressed="true"] { background: var(--ton); color: var(--on-ton); }
@@ -160,17 +160,14 @@ html[data-layout="studio"] :is(.pop, .workspace-menu > .pop) { border: 0; border
 html[data-layout="studio"] .modal { background: rgb(10 12 18 / .5); }
 html[data-layout="studio"] .modal .help { border: 0; border-radius: 28px; background: var(--pop); }
 html[data-layout="studio"] .recording-modal { border: 0; border-radius: 28px; }
-html[data-layout="studio"] #alignPanel .align-presets button { border-radius: 20px; background: var(--field); }
-html[data-layout="studio"] #alignPanel .align-presets button[aria-pressed="true"] { background: var(--ton); color: var(--on-ton); }
-html[data-layout="studio"] #alignPanel .align-presets button[aria-pressed="true"] small { color: inherit; }
 
 @media (max-width: 1280px) {
   html[data-layout="studio"] header.studio-header > button { padding: 7px 10px; }
   html[data-layout="studio"] #editorToolbar .editor-quickbar :is(button, .menu > summary) { padding: 5px 9px; }
 }
 @media (max-width: 1100px) {
-  html[data-layout="studio"] body main.graphite-workspace.page-sync { padding-left: var(--gap); }
-  html[data-layout="studio"] main.graphite-workspace .sidebar-resize { left: calc(var(--gap) + var(--studioListW) + 2px); }
+  html[data-layout="studio"] body main.graphite-workspace.page-sync { padding-left: calc(var(--gap) + var(--railL)); }
+  html[data-layout="studio"] main.graphite-workspace .sidebar-resize { left: calc(var(--gap) + var(--railL) + var(--studioListW) + 2px); }
 }
 @media (prefers-reduced-motion: reduce) {
   html[data-layout="studio"] :is(button, .btn, select) { transition: none; }
@@ -184,24 +181,12 @@ html[data-layout="studio"] .project-mode button:is(.on, [aria-pressed="true"]) {
 html[data-layout="studio"] .ln textarea { border-radius: 14px; }
 html[data-layout="studio"] .textab-wrap .textab { border-color: transparent; border-radius: 20px; overflow: hidden; }
 html[data-layout="studio"] .textab-wrap .textab textarea { border-radius: 0; }
-html[data-layout="studio"] #alignPanel > .help.apanel { border-radius: 28px; }
-html[data-layout="studio"] #alignPanel #alignRecommendation { border: 0; padding: 0; }
 html[data-layout="studio"] .line-check { accent-color: var(--acc); }
 html[data-layout="studio"] .stage-preview-label { text-transform: none; letter-spacing: 0; font-size: 12.5px; }
 html[data-layout="studio"] .montage-dock .timeline-tools { border-bottom: 0; }
 html[data-layout="studio"] :is(#wordInfo, .timeline-selection, .timeline-zoom output) { font-family: inherit; font-variant-numeric: tabular-nums; }
 
-/* A wide list keeps its tools beside the heading and the search beside the language, so more lines fit. */
 html[data-layout="studio"] main.graphite-workspace > .col:first-child { container: lines / inline-size; }
-@container lines (min-width: 500px) {
-  html[data-layout="studio"] main.graphite-workspace .compact-lines { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; column-gap: 8px; }
-  html[data-layout="studio"] main.graphite-workspace .compact-lines > h2 { margin: 0 0 0 20px; align-self: center; }
-  html[data-layout="studio"] main.graphite-workspace .compact-lines > h2 small { margin-left: 0; }
-  html[data-layout="studio"] .compact-lines .compact-tools { margin: 0 14px 0 0; justify-content: flex-end; flex-wrap: nowrap; }
-  html[data-layout="studio"] .compact-lines .list-language { margin: 10px 0 0 14px; }
-  html[data-layout="studio"] .compact-lines .line-search { margin: 10px 14px 0 0; }
-  html[data-layout="studio"] main.graphite-workspace .compact-lines > :is(.lines, .hint) { grid-column: 1 / -1; }
-}
 html[data-layout="studio"] button.danger { color: var(--err); }
 html[data-layout="studio"] .compact-line .compact-translation { margin-top: 0; }
 @media (max-height: 850px) {
@@ -223,7 +208,7 @@ html[data-layout="studio"] .studio-header .nav button:hover:not(:disabled, .on) 
 html[data-layout="studio"] .studio-header .nav button.on { background: var(--ton); color: var(--on-ton); font-weight: 600; }
 html[data-layout="studio"] .studio-header .nav button i { display: none; }
 html[data-layout="studio"] .studio-header .nav button em { padding: 0; margin-left: 6px; border: 0; background: transparent; color: inherit; opacity: .75; font-size: 12px; font-variant-numeric: tabular-nums; }
-html[data-layout="studio"] .studio-header #saveInd { max-width: 150px; font-size: 12.5px; color: var(--mut); }
+html[data-layout="studio"] .studio-header #saveInd { flex: none; max-width: none; font-size: 12.5px; color: var(--mut); }
 html[data-layout="studio"] .studio-header :is(#btnEditorCommands, #btnStudioModels, #btnStudioExport, #btnWorkspaceSettings) { display: inline-flex; align-items: center; min-height: 42px; padding: 0 18px; border: 0; font-size: 14px; color: var(--txt); }
 html[data-layout="studio"] .studio-header #btnEditorCommands { background: transparent; }
 html[data-layout="studio"] .studio-header :is(#btnEditorCommands, #btnWorkspaceSettings):is(:hover, [aria-expanded="true"]), html[data-layout="studio"] #workspaceSettings[open] > summary { background: var(--field); }
@@ -256,7 +241,7 @@ html[data-layout="studio"] .workspace-menu > .pop { z-index: 2; }
 
 /* Lines: heading, language, search and one menu in a row; the rest is text. */
 html[data-layout="studio"] main.graphite-workspace > .col:first-child { padding-top: 0; }
-html[data-layout="studio"] main.graphite-workspace .compact-lines { display: grid; grid-template: auto minmax(0, 1fr) / auto auto minmax(70px, 1fr) auto; column-gap: 8px; align-items: center; padding: 0; }
+html[data-layout="studio"] main.graphite-workspace .compact-lines { display: grid; grid-template: auto minmax(0, 1fr) / auto auto minmax(0, 1fr) auto; column-gap: 8px; align-items: center; padding: 0; }
 html[data-layout="studio"] main.graphite-workspace .compact-lines > h2 { margin: 0 4px 0 22px; }
 html[data-layout="studio"] main.graphite-workspace .compact-lines > h2 small { display: none; }
 html[data-layout="studio"] .compact-lines > .list-language { margin: 12px 0 8px; padding: 3px; }
@@ -368,8 +353,6 @@ html[data-layout="studio"] .editor-tools-panel #syncLines { max-height: 130px; o
   html[data-layout="studio"] :is(.stage, .montage-dock) .player, html[data-layout="studio"] .stage-context-actions { flex-wrap: wrap; }
   html[data-layout="studio"] #timelineSelection .timeline-selected > span { display: none; }
   html[data-layout="studio"] #timelineSelection button { white-space: nowrap; }
-  html[data-layout="studio"] main.graphite-workspace .compact-lines { grid-template-columns: 0 auto minmax(0, 1fr) auto; }
-  html[data-layout="studio"] main.graphite-workspace .compact-lines > h2 { width: 0; margin: 0; overflow: hidden; white-space: nowrap; }
   html[data-layout="studio"] #timelineSelection { gap: 4px; }
   html[data-layout="studio"] #dock #wordBar :is(.grp > button, summary), html[data-layout="studio"] #timelineSelection .timeline-word-actions button { padding: 0 9px; font-size: 12.5px; }
 }
@@ -391,3 +374,30 @@ html[data-layout="studio"] .editor-activity > .syllable-review > :is(.row:first-
 html[data-layout="studio"] .editor-activity > .syllable-review > .hint { order: 1; font-size: 12px; line-height: 1.4; }
 html[data-layout="studio"] .editor-activity > .syllable-review > label:not(:has(textarea)) { max-width: 230px; }
 html[data-layout="studio"] .editor-activity > .syllable-review textarea { height: 42px; min-height: 42px; padding: 8px 16px; resize: none; }
+
+/* A narrow list keeps the search and the menu in one row and the language under them; nothing leaves the card. */
+@container lines (max-width: 470px) {
+  html[data-layout="studio"] main.graphite-workspace .compact-lines { grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) auto; }
+  html[data-layout="studio"] main.graphite-workspace .compact-lines > h2 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+  html[data-layout="studio"] .compact-lines > .line-search { order: -2; min-width: 0; margin: 10px 0 0 10px; }
+  html[data-layout="studio"] .compact-lines > .lines-menu { order: -1; margin: 10px 10px 0 0; }
+  html[data-layout="studio"] .compact-lines > .list-language { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 8px 10px; }
+  html[data-layout="studio"] .compact-lines > .list-language button { min-width: 0; padding: 0 2px; font-size: 12.5px; }
+}
+@container lines (max-width: 380px) {
+  html[data-layout="studio"] .compact-line .bgrow { flex-wrap: wrap; gap: 0 8px; }
+  html[data-layout="studio"] .compact-line .bgrow .compact-back { flex: 1 1 100%; }
+}
+@container lines (max-width: 240px) {
+  html[data-layout="studio"] .compact-lines > .list-language { margin-inline: 6px; padding: 2px; gap: 0; }
+  html[data-layout="studio"] .compact-lines > .list-language button { padding: 0; font-size: 11px; }
+}
+@container lines (max-width: 260px) {
+  html[data-layout="studio"] main.graphite-workspace .compact-lines > .lines { padding: 0 6px 8px; }
+  html[data-layout="studio"] main.graphite-workspace .ln.compact-line { grid-template-columns: 56px minmax(0, 1fr) 20px; gap: 4px; padding: 8px 6px; }
+}
+html[data-layout="studio"] .compact-line :is(.compact-text, .compact-translation, .compact-back) { overflow-wrap: anywhere; }
+/* The line that sounds now has a mark; the fill belongs to the selected lines. */
+html[data-layout="studio"] main.graphite-workspace .ln.compact-line.on:not(.selected, .picked) { background: transparent; border-color: transparent; }
+html[data-layout="studio"] main.graphite-workspace .ln.compact-line.on { box-shadow: inset 3px 0 0 var(--acc); }
+html[data-layout="studio"] main.graphite-workspace .ln.compact-line.on:not(.selected, .picked) :is(.compact-text, .t) { color: var(--acc); }

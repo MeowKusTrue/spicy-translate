@@ -61,7 +61,7 @@ export function trackKey() { const k = norm(S.meta.artist + ' - ' + S.meta.title
 let saveT: ReturnType<typeof setTimeout> | undefined;
 export function scheduleSave() {
   if (LIVE.applying || (!S.lines.length && !explicitProject())) return;
-  S.save = { msg: '💾 сохраняю…', cls: 'warn' }; emit();
+  S.save = { msg: 'Сохраняю…', cls: 'warn' }; emit();
   clearTimeout(saveT); saveT = setTimeout(() => (window.requestIdleCallback || ((f: () => void) => f()))(saveProject, { timeout: 1500 }), 600);
 }
 export function saveProject() {
@@ -70,7 +70,7 @@ export function saveProject() {
   if (k) ok = ls.set('proj:' + k, JSON.stringify({ lang: S.meta.lang, md: S.meta.md, lines: S.lines.map(l => ({ t: l.t, end: l.end, text: l.text, tr: l.tr || '', sync: l.sync || null, agent: l.agent, bg: l.bg, sec: l.sec, approved: l.approved })) }));
   ok = ls.set('last', projectJSON()) && ok;
   ok = syncOriginalReference() && ok;
-  S.save = ok ? { msg: '💾 сохранено ' + new Date().toLocaleTimeString().slice(0, 8), cls: 'ok' } : { msg: '💾 браузер не даёт сохранить — скачай проект', cls: 'warn' }; emit();
+  S.save = ok ? { msg: 'Сохранено в ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), cls: 'ok' } : { msg: 'Браузер не даёт сохранить — скачай проект', cls: 'warn' }; emit();
   pushLive();
 }
 export function restoreProject() {

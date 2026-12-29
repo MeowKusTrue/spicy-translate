@@ -52,6 +52,7 @@ export const S = {
   qa: null as import('./core/exportLint.ts').ExportIssue[] | null, paste: null as string | null, out: null as string | null,
   help: false, metaEd: false, typing: false, busyAuto: false, busyLlm: false,
   palette: null as null | { q: string; i: number }, // Ctrl+K
+  railEdit: false, // the quick panel's settings
   maxed: false, // desktop app window maximized
   page: 'track' as Page, prevPage: 'tr' as Page, // the tab shown; the sync tab opens the dock
   spell: null as null | { busy: boolean; hits: import('./spell.ts').SpellHit[]; msg: string; ignored: string[] }, // spelling check of the lyrics

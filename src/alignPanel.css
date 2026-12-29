@@ -1,60 +1,74 @@
-#alignPanel { padding: 16px; }
-#alignPanel > .help.apanel { width: min(1100px, calc(100vw - 32px)) !important; max-height: min(780px, 90dvh) !important; padding: 0 !important; overflow: hidden !important; display: flex; flex-direction: column; border-radius: 12px; background: var(--pop); }
-#alignPanel .align-panel-header { position: relative; height: auto; flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 20px 24px 16px; background: transparent; backdrop-filter: none; border-bottom: 1px solid var(--line); }
-#alignPanel .align-panel-header h3 { margin: 0; font-size: 21px; }
-#alignPanel .align-panel-header p { margin: 6px 0 0; color: var(--mut); font-size: 13px; }
+#alignPanel { --sel: var(--ton, color-mix(in srgb, var(--acc) 18%, var(--field))); --sel-txt: var(--on-ton, var(--txt)); padding: 16px; }
+#alignPanel > .help.apanel { width: min(880px, calc(100vw - 32px)) !important; height: min(700px, 92dvh); max-height: none !important; padding: 0 !important; overflow: hidden !important; display: flex; flex-direction: column; border-radius: 28px; background: var(--pop); }
+#alignPanel .align-panel-header { position: static; height: auto; flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: 16px; padding: 18px 20px 14px 28px; border: 0; background: transparent; backdrop-filter: none; }
+#alignPanel .align-panel-header h3 { margin: 0; font-size: 21px; white-space: nowrap; }
 #alignPanel .align-panel-header > .close { position: static; flex: none; }
-#alignPanel .align-panel-body { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(270px, 1fr); gap: 24px; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 18px 24px; scrollbar-width: thin; }
-#alignPanel .align-panel-main, #alignPanel .align-panel-status { min-width: 0; }
+#alignPanel .align-tabs { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--field); }
+#alignPanel .align-tabs button { min-height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--txt); font-size: 13.5px; }
+#alignPanel .align-tabs button[aria-selected="true"] { background: var(--sel); color: var(--sel-txt); font-weight: 600; }
+#alignPanel .align-ready { margin-left: auto; color: var(--mut); font-size: 12.5px; text-align: right; }
+#alignPanel .align-ready.ok { color: var(--ok); }
+#alignPanel .align-alert { margin: 0 28px 10px; }
+#alignPanel .align-panel-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 6px 28px 20px; scrollbar-width: thin; }
 #alignPanel fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-#alignPanel legend { padding: 0; margin-bottom: 10px; font-size: 13px; font-weight: 600; }
-#alignPanel .align-presets { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-#alignPanel .align-presets button { padding: 11px 10px; border-radius: 6px; min-height: 92px; height: 100%; }
-#alignPanel .align-presets button b { font-size: 12px; line-height: 1.4; }
-#alignPanel .align-presets button small { font-size: 11px; line-height: 1.5; }
-#alignPanel .align-presets button[aria-pressed="true"] { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 10%, transparent); }
-#alignPanel .align-preset-note { min-height: 34px; }
-#alignPanel .align-run-options { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 14px; margin-top: 12px; }
-#alignPanel .align-run-options .fld { margin: 0; }
-#alignPanel .align-locate { align-items: flex-start; font-size: 13px; }
-#alignPanel .align-locate input { flex: none; margin-top: 3px; }
-#alignPanel select { font-size: 12px; padding: 8px; }
-#alignPanel .hint { font-size: 12px; line-height: 1.5; }
-#alignPanel details > summary { cursor: pointer; min-height: 36px; padding: 8px 0; font-size: 12px; color: var(--txt); }
-#alignPanel .align-advanced { margin-top: 12px; border-top: 1px solid var(--line); }
-#alignPanel .align-model-fields { display: grid; grid-template-columns: 1fr; gap: 10px; }
-#alignPanel .align-model-fields .fld { margin: 0; display: grid; grid-template-columns: minmax(120px, 1fr) minmax(0, 1.35fr); align-items: center; gap: 12px; font-size: 12px; }
-#alignPanel .align-backing-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
-#alignPanel .align-backing-actions button { min-width: 0; white-space: normal; font-size: 12px; padding: 8px; }
-#alignPanel #alignRecommendation { border-top: 1px solid var(--line); background: transparent; border-radius: 0; padding: 12px 0 0; margin-top: 16px; }
-#alignPanel #alignRecommendation p { margin: 5px 0 9px; line-height: 1.5; }
-#alignPanel .align-panel-status { padding-left: 24px; border-left: 1px solid var(--line); }
-#alignPanel .align-panel-status h4 { margin: 0 0 12px; font-size: 13px; }
-#alignPanel .arow { grid-template-columns: 90px minmax(0, 1fr); font-size: 12px; gap: 10px; padding: 8px 0; overflow-wrap: anywhere; }
-#alignPanel .arow small { font-size: 11px; }
-#alignPanel .align-hardware { margin-top: 10px; }
-#alignPanel .align-hardware .aopts { display: grid; grid-template-columns: 1fr; gap: 6px; }
-#alignPanel .align-hardware .aopts > label { margin: 0; padding: 7px 8px; }
-#alignPanel .align-hardware .aopts b { font-size: 12px; }
-#alignPanel .align-hardware .aopts small { font-size: 11px; }
-#alignPanel .aprog { overflow-wrap: anywhere; }
+#alignPanel fieldset + fieldset { margin-top: 22px; }
+#alignPanel legend { padding: 0; margin-bottom: 10px; font-size: 15px; font-weight: 600; }
+#alignPanel legend small { margin-left: 10px; color: var(--mut); font-size: 12.5px; font-weight: 400; }
+#alignPanel h4 { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
+#alignPanel .hint { margin: 14px 0 0; font-size: 12.5px; line-height: 1.5; }
+#alignPanel .align-presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+#alignPanel .align-presets button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; height: 100%; padding: 14px 16px; border: 0; border-radius: 20px; background: var(--field); color: var(--txt); text-align: left; white-space: normal; font-weight: 400; }
+#alignPanel .align-presets button b { font-size: 15px; }
+#alignPanel .align-presets button span { font-size: 13px; line-height: 1.4; }
+#alignPanel .align-presets button small { margin-top: auto; padding-top: 6px; color: var(--mut); font-size: 12px; line-height: 1.4; }
+#alignPanel .align-presets button[aria-pressed="true"] { background: var(--sel); color: var(--sel-txt); }
+#alignPanel .align-presets button[aria-pressed="true"] small { color: inherit; opacity: .8; }
+#alignPanel .align-chain { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 12px 0 6px; }
+#alignPanel .align-chain > span { margin: 0 6px 0 2px; color: var(--mut); font-size: 13px; }
+#alignPanel .align-chain button { display: inline-flex; align-items: baseline; gap: 7px; min-height: 34px; padding: 6px 12px; border: 0; border-radius: 999px; background: transparent; color: var(--txt); font-size: 13px; font-weight: 500; }
+#alignPanel .align-chain button:hover:not(:disabled) { background: var(--field); }
+#alignPanel .align-chain button small { color: var(--mut); }
+#alignPanel .align-option { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 58px; padding: 8px 2px; border-top: 1px solid var(--line); }
+#alignPanel .align-option > span:first-child { display: grid; gap: 2px; }
+#alignPanel .align-option b { font-size: 14px; font-weight: 500; }
+#alignPanel .align-option small { color: var(--mut); font-size: 12.5px; line-height: 1.4; }
+#alignPanel .align-option input { flex: none; width: 20px; height: 20px; margin: 0 8px 0 0; accent-color: var(--acc); }
+#alignPanel .align-option .tseg { flex: none; }
+#alignPanel .align-option .tseg button { min-width: 44px; min-height: 32px; }
+#alignPanel .align-option + h4 { margin-top: 18px; }
+#alignPanel .align-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+#alignPanel .align-actions button { display: grid; gap: 3px; align-content: start; padding: 12px 16px; border: 0; border-radius: 18px; background: var(--field); color: var(--txt); text-align: left; white-space: normal; font-size: 13.5px; }
+#alignPanel .align-actions button small { color: var(--mut); font-size: 12px; font-weight: 400; line-height: 1.4; }
+#alignPanel .align-models { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; }
+#alignPanel #alignModel .align-models { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+#alignPanel .align-models label { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 12px 16px 12px 14px; border-radius: 18px; background: var(--field); color: var(--txt); cursor: pointer; }
+#alignPanel .align-models label:has(input:checked) { background: var(--sel); color: var(--sel-txt); }
+#alignPanel .align-models label:has(input:focus-visible) { outline: 2px solid var(--acc); outline-offset: 2px; }
+#alignPanel fieldset:disabled .align-models label { opacity: .55; cursor: default; }
+#alignPanel .align-models input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--acc); }
+#alignPanel .align-models label > span { display: grid; gap: 3px; min-width: 0; font-size: 13px; line-height: 1.4; }
+#alignPanel .align-models b { font-size: 14px; font-weight: 600; }
+#alignPanel .align-models b em { margin-left: 8px; color: var(--ok); font-size: 12px; font-style: normal; font-weight: 500; }
+#alignPanel .align-models small { color: inherit; opacity: .75; font-size: 12px; }
+#alignPanel .align-facts { margin: 0 0 20px; }
+#alignPanel .align-facts > div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--line); font-size: 14px; }
+#alignPanel .align-facts dt { color: var(--mut); }
+#alignPanel .align-facts dd { margin: 0; overflow-wrap: anywhere; }
+#alignPanel .align-facts dd small { display: block; margin-top: 2px; color: var(--mut); font-size: 12.5px; }
+#alignPanel .align-setup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+#alignPanel .aprog { margin: 0 0 14px; overflow-wrap: anywhere; }
 #alignPanel .alog { display: block; max-height: 55px; overflow: auto; }
-#alignPanel .align-panel-footer { flex: none; position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 24px; border-top: 1px solid var(--line); background: var(--field); }
-#alignPanel .align-panel-footer > small { max-width: 230px; color: var(--mut); font-size: 11px; }
-#alignPanel .align-panel-footer-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
-#alignPanel .align-panel-footer button { font-size: 12px; padding: 8px 10px; white-space: normal; }
+#alignPanel .align-panel-footer { flex: none; position: static; display: flex; align-items: center; gap: 10px; padding: 14px 20px 18px 28px; border-top: 1px solid var(--line); background: transparent; }
+#alignPanel .align-panel-footer > small { margin-right: auto; color: var(--mut); font-size: 12.5px; }
+#alignPanel .align-panel-footer button { min-height: 42px; padding: 0 20px; font-size: 14px; }
 @media (max-width: 760px) {
   #alignPanel { padding: 10px; }
-  #alignPanel > .help.apanel { width: calc(100vw - 20px) !important; max-height: 92dvh !important; }
-  #alignPanel .align-panel-header { padding: 14px 16px; }
-  #alignPanel .align-panel-body { grid-template-columns: 1fr; padding: 14px 16px; gap: 20px; }
-  #alignPanel .align-panel-status { padding: 16px 0 0; border-left: 0; border-top: 1px solid var(--line); }
-  #alignPanel .align-panel-footer { padding: 12px 16px; flex-direction: column; align-items: stretch; gap: 8px; }
-  #alignPanel .align-panel-footer > small { max-width: none; }
-  #alignPanel .align-panel-footer-actions { justify-content: flex-end; gap: 6px; }
-}
-@media (max-width: 420px) {
-  #alignPanel .align-presets { grid-template-columns: 1fr; }
-  #alignPanel .align-presets button { min-height: 0; }
-  #alignPanel .align-run-options, #alignPanel .align-backing-actions, #alignPanel .align-model-fields .fld { grid-template-columns: 1fr; }
+  #alignPanel > .help.apanel { width: calc(100vw - 20px) !important; }
+  #alignPanel .align-panel-header { flex-wrap: wrap; gap: 10px; padding: 14px 16px; }
+  #alignPanel .align-tabs { order: 5; flex: 1 1 100%; }
+  #alignPanel .align-tabs button { flex: 1; padding: 0 8px; }
+  #alignPanel .align-panel-body { padding: 4px 16px 16px; }
+  #alignPanel .align-actions, #alignPanel #alignModel .align-models { grid-template-columns: 1fr; }
+  #alignPanel .align-panel-footer { padding: 12px 16px; }
+  #alignPanel .align-panel-footer > small { display: none; }
 }

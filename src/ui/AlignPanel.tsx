@@ -1,115 +1,121 @@
-import { refreshAlignSize } from '../autoAlign.ts';
 // «Авто-тайминг» panel: the GPU that was found, which PyTorch build to install, install progress, cancel / remove.
 import { S, emit } from '../state.ts';
 import { DEVICES, acceptBacking, alignExistingBacking, autoAlign, canAcceptBacking, cancelOrRemoveAlign, closeAlignPanel, closeBackingReview, installAlign, modelOptions, openFolder, setModelOptions } from '../autoAlign.ts';
-import { fmtTime, recommendedModels } from '../core/index.ts';
+import { fmtTime, recommendedModels, type AlignOptions } from '../core/index.ts';
+import { alignPresetOptions } from '../core/alignOptions.ts';
 import { pause, playWord } from '../audio.ts';
-import { useEffect } from 'react';
-import { applyAlignPreset, currentAlignPreset, recommendedAlignOptions, setAlignBackend } from '../autoAlign.ts';
+import { useEffect, useState } from 'react';
+import { alignRunBackend, applyAlignPreset, currentAlignPreset, refreshAlignSize, selectedAlignLines, setAlignBackend } from '../autoAlign.ts';
+import { useDialogFocus } from './dialogFocus.ts';
 import '../alignPanel.css';
-
-function useDialogFocus(id: string, open: boolean, close: () => void) {
-  useEffect(() => {
-    if (!open) return;
-    const box = document.getElementById(id), previous = document.activeElement as HTMLElement | null;
-    box?.querySelector<HTMLElement>('button')?.focus();
-    const keys = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
-      if (e.key !== 'Tab' || !box) return;
-      const all = [...box.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),summary,[tabindex="0"]')].filter(x => x.getClientRects().length);
-      const first = all[0], last = all.at(-1); if (!first) return;
-      if (e.shiftKey && (document.activeElement === first || !box.contains(document.activeElement))) { e.preventDefault(); last?.focus(); }
-      else if (!e.shiftKey && (document.activeElement === last || !box.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
-    };
-    document.addEventListener('keydown', keys, true);
-    return () => { document.removeEventListener('keydown', keys, true); previous?.focus({ preventScroll: true }); };
-  }, [id, open, close]);
-}
 
 const GB = (b: number) => b >= 1e9 ? (b / 1e9).toFixed(2) + ' ГБ' : Math.round(b / 1e6) + ' МБ';
 const OPTS: [string, string, string][] = [
   ['auto', 'Авто', 'по найденной видеокарте'],
-  ['cuda', 'NVIDIA (CUDA)', '≈3 ГБ, быстро; RTX 50xx тоже'],
-  ['xpu', 'Intel Arc (XPU)', '≈2.5 ГБ'],
-  ['dml', 'AMD / другая (DirectML)', '≈1 ГБ; голос режется на процессоре'],
-  ['cpu', 'Только процессор', '≈1 ГБ, обработка дольше'],
+  ['cuda', 'NVIDIA (CUDA)', 'около 3 ГБ, самая быстрая; RTX 50xx тоже'],
+  ['xpu', 'Intel Arc (XPU)', 'около 2,5 ГБ'],
+  ['dml', 'AMD или другая (DirectML)', 'около 1 ГБ; голос выделяет процессор'],
+  ['cpu', 'Только процессор', 'около 1 ГБ, обработка дольше'],
 ];
+type Key = 'sep' | 'asr' | 'aligner';
+type Model = { value: string; name: string; short: string; facts: string; text: string };
+/** Accuracy: share of lead word starts within 100 ms on our four songs (experiments/auto-align/README.md). */
+const GROUPS: { key: Key; id: string; title: string; text: string; models: Model[] }[] = [
+  { key: 'sep', id: 'alignSeparator', title: 'Голос', text: 'Отделяет вокал от музыки', models: [
+    { value: 'roformer', name: 'MelBand-RoFormer', short: 'RoFormer', facts: 'около 5 ГБ видеопамяти', text: 'Чище убирает инструменты. На процессоре медленно.' },
+    { value: 'htdemucs', name: 'HTDemucs', short: 'HTDemucs', facts: '80 МБ', text: 'Лёгкая. Подходит для процессора, AMD и Intel.' },
+    { value: 'kim-vocal-2', name: 'MDX-Net Kim Vocal 2', short: 'Kim Vocal 2', facts: '64 МБ', text: 'Запасной вариант, если две другие путают голос с музыкой.' },
+  ] },
+  { key: 'asr', id: 'alignAsr', title: 'Текст', text: 'Слышит слова: нужен для получения текста, поиска строк и новых бэков', models: [
+    { value: 'turbo', name: 'Whisper large-v3-turbo', short: 'Whisper Turbo', facts: '1,6 ГБ', text: 'Быстрая. Хватает для большинства песен.' },
+    { value: 'large-v3', name: 'Whisper large-v3', short: 'Whisper large-v3', facts: 'нужно больше видеопамяти', text: 'Попробуй, если Turbo пропускает слова. Не хватает памяти — верни Turbo.' },
+  ] },
+  { key: 'aligner', id: 'alignModel', title: 'Тайминг', text: 'Ставит известные слова на своё время', models: [
+    { value: 'song', name: 'w2v-BERT Lyrics', short: 'w2v-BERT Lyrics', facts: '2,3 ГБ · 83 % слов точнее 100 мс', text: 'Обучена на песнях, в наших замерах лучшая. Без видеокарты медленная.' },
+    { value: 'w2v', name: 'wav2vec2', short: 'wav2vec2', facts: '1,3 ГБ · 75 % слов точнее 100 мс', text: 'Русский и английский. Работает и без мощной видеокарты.' },
+    { value: 'mms', name: 'MMS-FA', short: 'MMS-FA', facts: 'много языков · 69 % слов точнее 100 мс', text: 'Для песен не на русском и не на английском.' },
+    { value: 'giga', name: 'GigaAM v4', short: 'GigaAM', facts: 'русский и английский', text: 'Считает на процессоре, чуть грубее wav2vec2.' },
+  ] },
+];
+const chain = (o: Pick<AlignOptions, Key>) => GROUPS.map(g => g.models.find(m => m.value === o[g.key])!.short);
+const TABS = [['run', 'Запуск'], ['models', 'Модели'], ['setup', 'Установка']] as const;
+type Tab = typeof TABS[number][0];
 
-export function AlignPanel() {
-  useDialogFocus('alignPanel', !!S.alignPanel, closeAlignPanel);
-  const p = S.alignPanel; if (!p) return null;
-  const st = p.st, gpu = p.gpu, busy = !!st?.running, locked = !!S.align || busy;
-  const backend = p.pick === 'auto' ? gpu?.backend || '' : p.pick;
-  const rec = recommendedModels(backend, S.meta.lang), preset = currentAlignPreset();
-  const presets = [
-    ['balanced', 'alignBalanced', 'Сбалансированный', 'Turbo · обычная обработка'],
-    ['maximum', 'alignMaximum', 'Максимальное качество', 'Полная large-v3 · 3 прохода'],
-    ['cpu', 'alignLightPreset', 'Без мощной видеокарты', 'HTDemucs + Turbo · для процессора'],
-  ] as const;
-  return <div className="modal" id="alignPanel" role="dialog" aria-modal="true" aria-labelledby="alignPanelTitle" aria-describedby="alignPanelIntro" onMouseDown={e => { if ((e.target as Element).id === 'alignPanel' && !busy) closeAlignPanel(); }}>
+export const AlignPanel = () => S.alignPanel ? <AlignWindow p={S.alignPanel} /> : null;
+function AlignWindow({ p }: { p: NonNullable<typeof S.alignPanel> }) {
+  useDialogFocus('alignPanel', true, closeAlignPanel);
+  const [picked, setTab] = useState<Tab | null>(null);
+  const st = p.st, gpu = p.gpu, busy = !!st?.running, locked = !!S.align || busy, ready = !!st && (st.installed || st.external);
+  const tab = picked ?? (st && !ready ? 'setup' : 'run'), backend = alignRunBackend();
+  const rec = recommendedModels(backend, S.meta.lang), preset = currentAlignPreset(backend), lines = selectedAlignLines()?.length;
+  useEffect(() => { if (tab === 'setup' && st?.installed && st.bytes == null) refreshAlignSize(); }, [tab, st?.installed, st?.bytes]);
+  const run = (work: () => unknown) => { closeAlignPanel(); void work(); };
+  const light = JSON.stringify(alignPresetOptions('cpu', S.meta.lang)) !== JSON.stringify(alignPresetOptions('balanced', S.meta.lang, backend));
+  const presets = ([
+    ['cpu', 'alignLightPreset', 'Быстро', 'Лёгкие модели, меньше памяти'],
+    ['balanced', 'alignBalanced', 'Рекомендуем', backend ? 'Подобрано под твоё железо' : 'Определяю оборудование…'],
+    ['maximum', 'alignMaximum', 'Максимум', 'Три прохода и полный Whisper: дольше, нужно больше памяти'],
+  ] as const).filter(([id]) => id !== 'cpu' || light);
+  const device = st?.external ? 'Окружение разработчика' : st?.installed ? DEVICES[st.backend] || st.backend : '';
+  return <div className="modal" id="alignPanel" role="dialog" aria-modal="true" aria-labelledby="alignPanelTitle" onMouseDown={e => { if ((e.target as Element).id === 'alignPanel' && !busy) closeAlignPanel(); }}>
     <div className="help apanel">
       <header className="align-panel-header">
-        <div><h3 id="alignPanelTitle">Авто-тайминг</h3><p id="alignPanelIntro">Настрой модели следующего запуска. Результат — черновик для проверки на слух.</p></div>
+        <h3 id="alignPanelTitle">Авто-тайминг</h3>
+        <div className="align-tabs" role="tablist" aria-label="Разделы авто-тайминга">{TABS.map(([id, title]) => <button key={id} type="button" role="tab" id={'alignTab-' + id} aria-selected={tab === id} aria-controls="alignTabBody" onClick={() => setTab(id)}>{title}</button>)}</div>
+        <small className={'align-ready' + (ready ? ' ok' : '')} id="alignInstalledBackend">{!st ? 'Проверяю…' : ready ? `Готово: ${device}` : busy ? 'Устанавливается…' : 'Не установлен'}</small>
         <button className="sm ic close" title="Закрыть (установка продолжится)" aria-label="Закрыть настройки авто-тайминга" onClick={closeAlignPanel}>✕</button>
       </header>
-      <div className="align-panel-body">
-        <section className="align-panel-main" aria-label="Настройки следующего запуска">
-          <fieldset disabled={locked}>
-            <legend>Набор моделей</legend>
-            <div className="align-presets" role="group" aria-label="Набор моделей">
-              {presets.map(([id, buttonId, title, description]) => <button key={id} id={buttonId} type="button" className={preset === id ? 'on' : ''} aria-pressed={preset === id} onClick={() => applyAlignPreset(id)}><b>{title}</b><small>{description}</small></button>)}
-            </div>
-            <p className="hint align-preset-note" id="alignPresetStatus" role="status">{preset === 'maximum' ? 'Тяжёлый профиль: больше памяти и времени; улучшение не гарантировано. На 10 ГБ следи за свободной памятью.' : preset ? 'Набор выбран. Любое ручное изменение сразу сохраняется.' : 'Свои настройки — выбранные параметры сохраняются автоматически.'}</p>
-            <div className="align-run-options">
-              <label className="row align-locate"><input id="alignLocateLines" type="checkbox" checked={modelOptions.locateLines} onChange={e => setModelOptions({ locateLines: e.target.checked })} />Сначала найти строки по аудио</label>
-              <label className="fld">Проходы распознавания<select id="alignPasses" aria-describedby="alignPassesHint" value={modelOptions.passes} onChange={e => setModelOptions({ passes: Number(e.target.value) as 1 | 2 | 3 })}><option value={1}>1 — обычная обработка</option><option value={2}>2 — сравнить и усреднить</option><option value={3}>3 — сравнить и усреднить</option></select></label>
-            </div>
-            <p className="hint" id="alignPassesHint">{modelOptions.locateLines ? 'Каждый проход заново ищет строки по аудио и уточняет слова.' : 'Слова уточняются внутри текущих времён строк, без повторного поиска строк.'} Проходы используют разный аудиоконтекст. Совпавшие времена усредняются; спорные и ручные тайминги сохраняются.</p>
-            <details className="align-advanced" id="alignAdvanced"><summary>Настроить модели вручную</summary>
-              <div className="align-model-fields">
-                <label className="fld">Выделение вокала<select id="alignSeparator" aria-describedby="alignSepHint" value={modelOptions.sep} onChange={e => setModelOptions({ sep: e.target.value as typeof modelOptions.sep })}><option value="htdemucs">HTDemucs</option><option value="roformer">MelBand-RoFormer</option><option value="kim-vocal-2">MDX-Net Kim Vocal 2</option></select></label>
-                <label className="fld">Распознавание текста<select id="alignAsr" aria-describedby="alignAsrHint" value={modelOptions.asr} onChange={e => setModelOptions({ asr: e.target.value as typeof modelOptions.asr })}><option value="turbo">Whisper large-v3-turbo</option><option value="large-v3">Whisper large-v3</option></select></label>
-                <label className="fld">Тайминги известного текста<select id="alignModel" aria-describedby="alignTimingHint" value={modelOptions.aligner} onChange={e => setModelOptions({ aligner: e.target.value as typeof modelOptions.aligner })}><option value="w2v">wav2vec2 — русский / английский</option><option value="mms">MMS-FA — многоязычный</option><option value="song">w2v-BERT Lyrics — обучена на песнях</option><option value="giga">GigaAM v4 — русский / английский, процессор</option></select></label>
-              </div>
-              <details className="align-model-help"><summary>Как выбрать модели</summary>
-                <p className="hint" id="alignSepHint">{modelOptions.sep === 'kim-vocal-2' ? 'Kim Vocal 2: около 64 МБ при первом запуске; для бэков используется UVR MDX-Net Karaoke 2.' : modelOptions.sep === 'roformer' ? 'MelBand-RoFormer: сравни с HTDemucs, если инструменты мешают слышать слова. На процессоре может быть медленно.' : 'HTDemucs: стартовый вариант для процессора, AMD или Intel.'}</p>
-                <p className="hint" id="alignAsrHint">{modelOptions.asr === 'turbo' ? 'Turbo быстрее. Полную large-v3 попробуй при пропусках слов.' : 'Полная large-v3 требует больше памяти; при нехватке памяти верни Turbo.'} Используется отдельным поиском новых бэков и получением текста. Для готового текста — если включён поиск строк или дополнительные проверки.</p>
-                <p className="hint" id="alignTimingHint">wav2vec2 — старт для русского и английского; MMS-FA — другие языки или сравнение на той же фразе; w2v-BERT Lyrics — обучена на песнях, в наших замерах точнее всех, расставляет и бэки; при первом запуске скачает 2,3 ГБ, без видеокарты медленная; GigaAM — без видеокарты, в среднем чуть грубее. Эти модели расставляют известные слова.</p>
-              </details>
-            </details>
-            <details className="align-workflow-help"><summary>Как работают проходы и защита разметки</summary><p className="hint">2–3 прохода включают поиск готовых строк по всей песне. Затем слова уточняются по каждому найденному варианту. Усредняются только близкие границы при согласии большинства проходов: разные повторы не смешиваются. Бэки проверяются по собственному тексту. Ручные и готовые тайминги защищены. Поиск новых бэк-фраз — отдельная операция с проверкой перед добавлением.</p></details>
-            <div className="align-backing-actions">
-              <button id="btnAlignExistingBacking" disabled={!S.audioBlob || !S.lines.some(l => l.bg?.text.trim())} onClick={() => { closeAlignPanel(); void alignExistingBacking(); }}>Уточнить тайминги введённых бэков</button>
-              <button id="btnDetectBacking" disabled={!S.audioBlob || !S.lines.length} onClick={() => { closeAlignPanel(); void autoAlign('backing'); }}>Найти новые бэки по аудио</button>
-            </div>
-            <p className="hint">Уточнение не добавляет текст. Новые фразы появляются только после отдельного поиска и твоего выбора.</p>
-          </fieldset>
-          <div className="aprog" id="alignRecommendation"><b>Стартовый набор для оборудования</b><p>{backend ? `${rec.sep === 'roformer' ? 'MelBand-RoFormer' : 'HTDemucs'} + Whisper Turbo + ${rec.aligner === 'song' ? 'w2v-BERT Lyrics' : rec.aligner === 'w2v' ? 'wav2vec2' : 'MMS-FA'}.` : 'Определяю оборудование…'} Качество проверь на слух.</p><button className="sm" id="btnAlignRecommended" disabled={locked || !backend} onClick={() => setModelOptions(recommendedAlignOptions(backend, S.meta.lang))}>Выбрать стартовый набор</button></div>
-        </section>
-        <aside className="align-panel-status" aria-label="Среда и установка">
-          <h4>Среда и оборудование</h4>
-          {p.err && <div className="aprog" role="alert"><small className="aerr">{p.err}</small></div>}
-          <div className="arow"><b>Видеокарта</b><span>{gpu ? <>{gpu.names.join(', ') || 'Не найдена'}<small>{gpu.why}</small></> : 'определяю…'}</span></div>
-          {gpu?.memoryTotal != null && <p className="hint" id="alignMemory">Память NVIDIA: {(gpu.memoryTotal / 1024).toFixed(1)} ГБ всего, {((gpu.memoryFree || 0) / 1024).toFixed(1)} ГБ свободно. Свободная память меняется.</p>}
-          <div className="arow" id="alignInstalledBackend"><b>Установлено</b><span>{!st ? 'проверяю…' : st.external ? 'Окружение разработчика' : st.installed ? <>{DEVICES[st.backend] || st.backend || '—'}{st.bytes ? ` · ${GB(st.bytes)}` : ''}</> : busy ? 'установка…' : 'Не установлено'}</span></div>
-          {!st?.external && <details className="align-hardware" onToggle={e => { if (e.currentTarget.open) refreshAlignSize(); }}><summary>Оборудование и переустановка</summary>
-            <fieldset disabled={locked}><legend>Для установки</legend><div className="aopts">{OPTS.map(([v, title, hint]) => <label key={v} className={p.pick === v ? 'on' : ''}>
-              <input type="radio" name="abk" value={v} checked={p.pick === v} onChange={() => setAlignBackend(v)} /><span><b>{title}{v === 'auto' && gpu ? ` → ${DEVICES[gpu.backend] || gpu.backend}` : ''}</b><small>{hint}</small></span>
-            </label>)}</div></fieldset>
-          </details>}
-          <p className="hint" id="alignInstallTarget">Для установки: {p.pick === 'auto' ? 'автоматически' : DEVICES[p.pick] || p.pick}. Выбор сохраняется; установленная среда изменится только после установки или переустановки.</p>
-          {st?.external && <details><summary>Где находится окружение</summary><p className="hint">Используется experiments/auto-align/.venv. Окружение разработчика управляется отдельно.</p></details>}
-          {busy || st?.error ? <div className="aprog" role="status"><div className="abar"><i style={{width:(st?.pct || 0)+'%'}} /></div><div className="astep"><b>{st?.step || 'старт'}</b><span>{st?.pct || 0}%</span></div>{st?.file && <small className="afile">{st.file}{st.size ? ` — ${GB(st.got)} из ${GB(st.size)}` : ''}</small>}{st?.error ? <small className="aerr">{st.error}</small> : st?.last && <small className="alog">{st.last}</small>}</div> : null}
-          <details className="align-install-help"><summary>Место и загрузки</summary><p className="hint">Свой Python, PyTorch и модели устанавливаются в папку приложения. Система не меняется. Модели могут скачать ещё около 1.5 ГБ при первом запуске. Установка продолжается после закрытия окна.</p></details>
-        </aside>
+      {p.err && <p className="align-alert aerr" role="alert">{p.err}</p>}
+      <div className="align-panel-body" id="alignTabBody" role="tabpanel" aria-labelledby={'alignTab-' + tab} key={tab}>
+        {tab === 'run' && <fieldset disabled={locked}>
+          <h4>Качество</h4>
+          <div className="align-presets" role="group" aria-label="Набор моделей">
+            {presets.map(([id, buttonId, title, text]) => <button key={id} id={buttonId} type="button" disabled={id === 'balanced' && !backend} aria-pressed={preset === id} onClick={() => applyAlignPreset(id, backend)}><b>{title}</b><span>{text}</span><small>{chain(alignPresetOptions(id, S.meta.lang, backend)).join(' · ')}</small></button>)}
+          </div>
+          <div className="align-chain" id="alignPresetStatus" role="status"><span>{preset ? 'Выбрано' : 'Свой набор'}</span>{GROUPS.map((g, i) => <button key={g.key} type="button" title={g.text + '. Нажми, чтобы сменить'} onClick={() => setTab('models')}><small>{g.title}</small>{chain(modelOptions)[i]}</button>)}</div>
+          <label className="align-option"><span><b>Сначала найти строки по аудио</b><small>Включи, если время строк неверное или его нет. Если строки уже на местах, не нужно.</small></span><input id="alignLocateLines" type="checkbox" checked={modelOptions.locateLines} onChange={e => setModelOptions({ locateLines: e.target.checked })} /></label>
+          <div className="align-option"><span><b>Проходы</b><small id="alignPassesHint">{modelOptions.passes === 1 ? 'Один проход: быстрее всего.' : `Слова считаются ${modelOptions.passes} раза, близкие результаты усредняются, спорные остаются для проверки.`}</small></span>
+            <span className="tseg" id="alignPasses" role="group" aria-label="Проходы">{([1, 2, 3] as const).map(n => <button key={n} type="button" aria-pressed={modelOptions.passes === n} onClick={() => setModelOptions({ passes: n })}>{n}</button>)}</span></div>
+          <h4>Отдельные действия</h4>
+          <div className="align-actions">
+            <button type="button" id="btnAlignSeparate" disabled={!S.hasAudio} onClick={() => run(() => autoAlign('separate'))}><b>Выделить голос</b><small>Текст и тайминги не меняются</small></button>
+            <button type="button" id="btnAlignExistingBacking" disabled={!S.audioBlob || !S.lines.some(l => l.bg?.text.trim())} onClick={() => run(alignExistingBacking)}><b>Уточнить тайминги бэков</b><small>Только те бэки, что уже введены</small></button>
+            <button type="button" id="btnDetectBacking" disabled={!S.audioBlob || !S.lines.length} onClick={() => run(() => autoAlign('backing'))}><b>Найти новые бэки</b><small>Покажет список, добавишь нужные</small></button>
+          </div>
+          <p className="hint">Ручные и утверждённые тайминги защищены. Результат — черновик, проверь его на слух.</p>
+        </fieldset>}
+        {tab === 'models' && GROUPS.map(g => <fieldset key={g.key} id={g.id} disabled={locked}>
+          <legend>{g.title}<small>{g.text}</small></legend>
+          <div className="align-models">{g.models.map(m => <label key={m.value}>
+            <input type="radio" name={g.id} value={m.value} checked={modelOptions[g.key] === m.value} onChange={() => setModelOptions({ [g.key]: m.value })} />
+            <span><b>{m.name}{backend && rec[g.key] === m.value ? <em>рекомендуем</em> : null}</b><small>{m.facts}</small><span>{m.text}</span></span>
+          </label>)}</div>
+        </fieldset>)}
+        {tab === 'setup' && <>
+          {busy || st?.error ? <div className="aprog" role="status"><div className="abar"><i style={{ width: (st?.pct || 0) + '%' }} /></div><div className="astep"><b>{st?.step || 'старт'}</b><span>{st?.pct || 0}%</span></div>{st?.file && <small className="afile">{st.file}{st.size ? ` — ${GB(st.got)} из ${GB(st.size)}` : ''}</small>}{st?.error ? <small className="aerr">{st.error}</small> : st?.last && <small className="alog">{st.last}</small>}</div> : null}
+          <dl className="align-facts">
+            <div><dt>Видеокарта</dt><dd>{gpu ? gpu.names.join(', ') || 'Не найдена' : 'Определяю…'}{gpu && <small>{gpu.why}</small>}</dd></div>
+            {gpu?.memoryTotal != null && <div id="alignMemory"><dt>Видеопамять</dt><dd>{((gpu.memoryFree || 0) / 1024).toFixed(1)} ГБ свободно из {(gpu.memoryTotal / 1024).toFixed(1)}</dd></div>}
+            <div><dt>Установлено</dt><dd>{!st ? 'Проверяю…' : st.external ? <>Окружение разработчика<small>experiments/auto-align/.venv, управляется отдельно</small></> : st.installed ? device + (st.bytes ? `, ${GB(st.bytes)}` : '') : 'Нет'}</dd></div>
+          </dl>
+          {!st?.external && <fieldset disabled={locked}><legend>Под что устанавливать<small>Установленное не изменится, пока не нажмёшь «{st?.installed ? 'Переустановить' : 'Установить'}»</small></legend>
+            <div className="align-models">{OPTS.map(([v, title, hint]) => <label key={v}>
+              <input type="radio" name="abk" value={v} checked={p.pick === v} onChange={() => setAlignBackend(v)} />
+              <span><b>{title}</b><small>{v === 'auto' && gpu ? `сейчас: ${DEVICES[gpu.backend] || gpu.backend}` : hint}</small></span>
+            </label>)}</div></fieldset>}
+          <div className="align-setup-actions">
+            {!st?.external && st?.installed && !busy && <><button type="button" id="btnAlignReinstall" title="Удалит текущий Python и поставит под выбранное" disabled={!!S.align} onClick={() => installAlign(true)}>Переустановить</button><button type="button" className="danger" id="btnAlignRemove" disabled={!!S.align} onClick={cancelOrRemoveAlign}>Удалить{st.bytes ? ` (${GB(st.bytes)})` : ''}</button></>}
+            <button type="button" onClick={() => openFolder('python')}>Открыть папку</button>
+          </div>
+          <p className="hint">Python и PyTorch ставятся в папку приложения, система не меняется. Модели скачиваются при первом запуске: размеры указаны во вкладке «Модели». Установка идёт и после закрытия окна.</p>
+        </>}
       </div>
       <footer className="align-panel-footer">
-        <small id="alignSavedHint">Настройки сохраняются автоматически на этом устройстве.</small>
-        <div className="align-panel-footer-actions">
-          {!st?.external && (busy ? <button className="danger" id="btnAlignCancel" onClick={cancelOrRemoveAlign}>Отменить установку</button> : st?.installed ? <><button id="btnAlignReinstall" title="Удалит текущий Python и поставит под выбранную видеокарту" disabled={!!S.align} onClick={() => installAlign(true)}>Переустановить под выбранное</button><button className="danger" id="btnAlignRemove" disabled={!!S.align} onClick={cancelOrRemoveAlign}>Удалить{st.bytes ? ` (${GB(st.bytes)})` : ''}</button></> : <button className="pri" id="btnAlignInstall" disabled={!!S.align || !st} onClick={() => installAlign(false)}>Установить</button>)}
-          <button className="sm" onClick={() => openFolder('python')}>Открыть папку</button>
-          <button className="pri sm" id="btnAlignDone" onClick={closeAlignPanel}>Готово</button>
-        </div>
+        <small id="alignSavedHint">Выбор сохраняется сам</small>
+        <button id="btnAlignDone" onClick={closeAlignPanel}>Готово</button>
+        {busy ? <button className="danger" id="btnAlignCancel" onClick={cancelOrRemoveAlign}>Отменить установку</button>
+          : st && !ready ? <button className="pri" id="btnAlignInstall" disabled={!!S.align} onClick={() => { setTab('setup'); void installAlign(false); }}>Установить</button>
+          : <button className="pri" id="btnAlignRun" disabled={locked || !ready || !S.hasAudio || !S.lines.length} title={S.hasAudio ? undefined : 'Сначала загрузи аудио'} onClick={() => run(() => autoAlign('words'))}>{lines ? `Расставить слова · строк: ${lines}` : 'Расставить слова'}</button>}
       </footer>
     </div>
   </div>;

@@ -1,0 +1,34 @@
+/* The rail stands beside the panes and the timeline; both give way by --railL / --railR. */
+html { --railL: 0px; --railR: 0px; --railW: 76px; }
+html[data-rail-labels="off"] { --railW: 52px; }
+html[data-rail="left"] { --railL: calc(var(--railW) + var(--gap)); }
+html[data-rail="right"] { --railR: calc(var(--railW) + var(--gap)); }
+.quick-rail { position: fixed; z-index: 21; top: calc(var(--studioChromeH) + var(--editorToolbarH, 0px)); bottom: var(--gap); left: var(--gap); width: var(--railW); display: flex; flex-direction: column; gap: 4px; padding: 8px 5px; border-radius: var(--r); background: var(--card); }
+html[data-rail="right"] .quick-rail { left: auto; right: var(--gap); }
+.quick-rail-items { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 4px; }
+.quick-rail button { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 100%; min-height: 42px; padding: 8px 0; border: 0; border-radius: 16px !important; background: transparent; color: var(--txt); font-size: 11.5px; font-weight: 500; line-height: 1.2; }
+.quick-rail button:hover:not(:disabled) { background: var(--field); }
+.quick-rail button[aria-pressed="true"] { background: var(--ton); color: var(--on-ton); }
+.quick-rail button:disabled { opacity: .4; }
+.quick-rail > button { color: var(--mut); }
+
+#railSettings > .rail-dialog { width: min(760px, calc(100vw - 32px)); max-height: 90dvh; padding: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 28px; background: var(--pop); }
+.rail-dialog > header { position: static; height: auto; display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; padding: 18px 20px 10px 28px; border: 0; background: transparent; backdrop-filter: none; }
+.rail-dialog h3 { margin: 0; font-size: 21px; }
+.rail-dialog h4 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.rail-options { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 4px 28px 16px; font-size: 14px; }
+.rail-options .tseg button { min-height: 34px; padding: 0 16px; }
+.rail-options label { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--txt); font-size: 14px; }
+.rail-options input { width: 18px; height: 18px; margin: 0; accent-color: var(--acc); }
+.rail-columns { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; padding: 0 28px 16px; scrollbar-width: thin; }
+.rail-row { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 42px; padding: 0 4px 0 10px; border-radius: 14px !important; font-size: 13.5px; }
+.rail-row:hover { background: var(--field); }
+.rail-row > svg { flex: none; color: var(--mut); }
+.rail-row > span { flex: 1; margin-left: 6px; text-align: left; line-height: 1.3; }
+.rail-row > button { flex: none; width: 32px; height: 32px; padding: 0; background: transparent; border: 0; }
+.rail-row > button:hover:not(:disabled) { background: var(--ton); }
+.rail-row.rail-add { border: 0; background: transparent; color: var(--txt); font-weight: 400; padding-right: 14px; }
+.rail-row.rail-add:hover { background: var(--field); }
+.rail-dialog > footer { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 20px 18px; border-top: 1px solid var(--line); }
+.rail-dialog > footer button { min-height: 42px; padding: 0 20px; }
+@media (max-width: 700px) { .quick-rail { display: none; } html[data-rail] { --railL: 0px; --railR: 0px; } .rail-columns { grid-template-columns: 1fr; } }
